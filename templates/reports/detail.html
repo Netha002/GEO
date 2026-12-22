@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load geo_extras %}
+{% block title %}{{ report.period_label }} Report | {{ business.name }}{% endblock %}
+{% block page_title %}Monthly GEO Report &mdash; {{ report.period_label }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <a href="{% url 'reports:list' business.id %}" class="btn btn-outline-secondary btn-sm">&larr; Back to Reports</a>
+  <div class="d-flex align-items-center gap-2">
+    <span class="badge {% if report.email_status == 'sent' %}text-bg-success{% elif report.email_status == 'failed' %}text-bg-danger{% else %}text-bg-light text-secondary border{% endif %}" {% if report.email_error %}title="{{ report.email_error }}"{% endif %}>
+      Email: {{ report.get_email_status_display }}{% if report.email_recipient %} ({{ report.email_recipient }}){% endif %}
+    </span>
+    {% if report.pdf_file %}
+      <a href="{% url 'reports:download' business.id report.id %}" class="btn btn-primary btn-sm"><i class="bi bi-download me-1"></i>Download Official PDF</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <h5 class="fw-bold">{{ payload.business.name }} &mdash; {{ payload.reporting_period.label }}</h5>
+    <p class="small text-secondary mb-2">{{ payload.disclaimer }}</p>
+    <p class="mb-0">{{ payload.executive_summary }}</p>
+  </div>
+</div>
+
+{% if payload.historical_trend.svg %}
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Historical Trend &amp; Platform Comparison Charts</div>
+  <div class="card-body text-center overflow-auto">
+    <div class="mb-3">{{ payload.historical_trend.svg|safe }}</div>
+    <div>{{ payload.platform_comparison_svg|safe }}</div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Data-Backed Improvement Opportunities</div>
+  <div class="card-body">
+    <ul class="mb-0 small">
+      {% for opp in payload.improvement_opportunities %}
+        <li class="mb-2">{{ opp }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

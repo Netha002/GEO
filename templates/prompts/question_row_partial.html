@@ -1,0 +1,23 @@
+<tr id="prompt-row-{{ prompt.id }}">
+  <td>
+    <div class="fw-medium">{{ prompt.question_text }}</div>
+    <span class="badge text-bg-light border small">{{ prompt.get_source_display }}</span>
+  </td>
+  <td><span class="badge text-bg-info text-dark">{{ prompt.get_category_display }}</span></td>
+  <td>
+    <button
+      class="btn btn-sm {% if prompt.is_active %}btn-success{% else %}btn-outline-secondary{% endif %}"
+      hx-post="{% url 'prompts:toggle' business.id prompt.id %}"
+      hx-target="#prompt-row-{{ prompt.id }}"
+      hx-swap="outerHTML">
+      {% if prompt.is_active %}Active{% else %}Inactive{% endif %}
+    </button>
+  </td>
+  <td class="text-end text-nowrap">
+    <a href="{% url 'prompts:edit' business.id prompt.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
+    <form method="post" action="{% url 'prompts:delete' business.id prompt.id %}" class="d-inline" data-confirm="Delete this benchmark question?">
+      {% csrf_token %}
+      <button class="btn btn-outline-danger btn-sm" type="submit">Delete</button>
+    </form>
+  </td>
+</tr>

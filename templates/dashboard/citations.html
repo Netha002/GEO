@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% load geo_extras %}
+{% block title %}Citation Analysis | {{ business.name }}{% endblock %}
+{% block page_title %}Citation Analysis &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+<div class="alert alert-light border small mb-3">
+  <strong>Citation Methodology:</strong> {{ citation_definition }}
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Customer Answer Citations</div><div class="kpi-value text-success mt-1">{{ totals.customer }}</div><div class="small text-muted">Domain: <code>{{ business.normalized_domain }}</code></div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Competitor Answer Citations</div><div class="kpi-value text-warning mt-1">{{ totals.competitor }}</div><div class="small text-muted">Explicitly cited competitor domains</div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">External Answer Citations</div><div class="kpi-value text-primary mt-1">{{ totals.external }}</div><div class="small text-muted">Directories, publishers &amp; review sites</div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Retrieved-Only Sources</div><div class="kpi-value text-secondary mt-1">{{ totals.retrieved_only }}</div><div class="small text-muted">Search/grounding sources not cited in answer</div></div></div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Platform-Wise Customer Citation Trend</div>
+      <div class="card-body" style="height: 260px;"><canvas id="citationTrendChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Most Frequently Cited URLs</div>
+      <div class="table-responsive" style="max-height: 280px;">
+        <table class="table table-sm align-middle mb-0 small">
+          <thead class="table-light"><tr><th>URL / Domain</th><th>Type</th><th class="text-end">OpenAI</th><th class="text-end">Gemini</th><th class="text-end">Total</th></tr></thead>
+          <tbody>
+            {% for u in top_urls %}
+            <tr>
+              <td class="text-truncate" style="max-width: 240px;">{% if u.original_url|safe_http_url %}<a href="{{ u.original_url|safe_http_url }}" target="_blank" rel="noopener noreferrer">{{ u.page_title|default:u.normalized_domain }}</a>{% else %}{{ u.page_title|default:u.normalized_domain }}{% endif %}</td>
+              <td><span class="badge {% if u.classification == 'customer' %}text-bg-success{% elif u.classification == 'competitor' %}text-bg-warning{% else %}text-bg-light text-dark border{% endif %}">{{ u.classification }}</span></td>
+              <td class="text-end">{{ u.openai_count }}</td>
+              <td class="text-end">{{ u.gemini_count }}</td>
+              <td class="text-end fw-semibold">{{ u.total_citations }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No citations recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filterable Citation Log -->
+<div class="card">
+  <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span class="fw-semibold">Citation Log</span>
+    <form method="get" class="d-flex flex-wrap gap-2">
+      <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" style="width: 200px;" placeholder="Domain or URL...">
+      <select name="platform" class="form-select form-select-sm" style="width: 130px;">
+        <option value="">All Platforms</option>
+        <option value="openai" {% if platform_filter == 'openai' %}selected{% endif %}>OpenAI</option>
+        <option value="gemini" {% if platform_filter == 'gemini' %}selected{% endif %}>Gemini</option>
+      </select>
+      <select name="tier" class="form-select form-select-sm" style="width: 190px;">
+        <option value="explicit" {% if tier_filter == 'explicit' %}selected{% endif %}>Answer Citations Only</option>
+        <option value="retrieved" {% if tier_filter == 'retrieved' %}selected{% endif %}>Retrieved-Only Sources</option>
+        <option value="legacy" {% if tier_filter == 'legacy' %}selected{% endif %}>Legacy / Unknown ({{ totals.legacy_unknown }})</option>
+        <option value="all" {% if tier_filter == 'all' %}selected{% endif %}>All Records</option>
+      </select>
+      <select name="classification" class="form-select form-select-sm" style="width: 150px;">
+        <option value="">All Types</option>
+        <option value="customer" {% if class_filter == 'customer' %}selected{% endif %}>Customer Site</option>
+        <option value="competitor" {% if class_filter == 'competitor' %}selected{% endif %}>Competitor Site</option>
+        <option value="external" {% if class_filter == 'external' %}selected{% endif %}>External Source</option>
+      </select>
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light"><tr><th>Cited Page</th><th>Domain</th><th>Classification</th><th>Platform</th><th>Date</th></tr></thead>
+      <tbody>
+        {% for c in page_obj %}
+        <tr>
+          <td class="text-truncate" style="max-width: 300px;">{% if c.original_url|safe_http_url %}<a href="{{ c.original_url|safe_http_url }}" target="_blank" rel="noopener noreferrer">{{ c.page_title|default:c.original_url }}</a>{% else %}{{ c.page_title|default:c.original_url }}{% endif %}</td>
+          <td><code>{{ c.normalized_domain }}</code></td>
+          <td><span class="badge {% if c.classification == 'customer' %}text-bg-success{% elif c.classification == 'competitor' %}text-bg-warning{% else %}text-bg-light text-dark border{% endif %}">{{ c.get_classification_display }}</span></td>
+          <td><span class="badge {% if c.platform == 'openai' %}badge-openai{% else %}badge-gemini{% endif %} text-uppercase">{{ c.platform }}</span></td>
+          <td>{{ c.cited_at|date:"d M Y H:i" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-center text-secondary py-4">No citations match your filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+{{ trend_data|json_script:"citationTrendPayload" }}
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Competitors | {{ business.name }}{% endblock %}
+{% block page_title %}Competitors &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <form method="get" class="d-flex gap-2">
+    <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Filter competitors...">
+    <button class="btn btn-outline-secondary btn-sm" type="submit">Filter</button>
+  </form>
+  <a href="{% url 'businesses:competitor_create' business.id %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Add Competitor</a>
+</div>
+
+{% if page_obj.object_list %}
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light small">
+        <tr>
+          <th>Competitor Name</th>
+          <th>Domain</th>
+          <th>Location</th>
+          <th>Alternative Names</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for comp in page_obj %}
+        <tr>
+          <td class="fw-semibold">{{ comp.name }}</td>
+          <td class="small">{% if comp.normalized_domain %}<code>{{ comp.normalized_domain }}</code>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+          <td class="small">{{ comp.location|default:"—" }}</td>
+          <td class="small">{{ comp.alternative_names|join:", "|default:"—" }}</td>
+          <td>{% if comp.is_active %}<span class="badge text-bg-success">Tracked</span>{% else %}<span class="badge text-bg-secondary">Paused</span>{% endif %}</td>
+          <td class="text-end">
+            <a href="{% url 'businesses:competitor_edit' business.id comp.id %}" class="btn btn-outline-secondary btn-sm">Edit</a>
+            <form method="post" action="{% url 'businesses:competitor_delete' business.id comp.id %}" class="d-inline" data-confirm="Remove competitor {{ comp.name }}?">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+{% else %}
+<div class="card text-center py-5">
+  <div class="card-body">
+    <p class="text-secondary mb-3">No competitors configured yet. Add competitors to track Share of Voice and competitor citation gaps.</p>
+    <a href="{% url 'businesses:competitor_create' business.id %}" class="btn btn-primary btn-sm">Add First Competitor</a>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,14 @@
+<div id="run-progress-box"
+  {% if run.status == 'pending' or run.status == 'running' %}
+    hx-get="{% url 'monitoring:run_progress' business.id run.id %}"
+    hx-trigger="every 3s"
+    hx-swap="outerHTML"
+  {% endif %}>
+  <div class="d-flex justify-content-between small mb-1">
+    <span>Status: <strong>{{ run.get_status_display }}</strong></span>
+    <span>{{ run.completed_executions }} succeeded, {{ run.failed_executions }} failed / {{ run.planned_executions }} planned ({{ run.progress_percent }}%)</span>
+  </div>
+  <div class="progress" style="height: 10px;">
+    <div class="progress-bar {% if run.status == 'failed' %}bg-danger{% elif run.status == 'partial' %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ run.progress_percent }}%"></div>
+  </div>
+</div>

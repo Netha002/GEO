@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Edit{% else %}Add{% endif %} Competitor{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Competitor{% else %}Add Competitor{% endif %} &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 680px;">
+  <div class="card-body p-4">
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+      <div class="mb-3">
+        {% if field.field.widget.input_type == 'checkbox' %}
+          <div class="form-check">
+            {{ field }}
+            <label class="form-check-label small fw-semibold">{{ field.label }}</label>
+          </div>
+        {% else %}
+          <label class="form-label small fw-semibold">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+        {% endif %}
+        {% if field.errors %}<div class="text-danger small">{{ field.errors|join:", " }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary">Save Competitor</button>
+      <a href="{% url 'businesses:competitors' business.id %}" class="btn btn-outline-secondary ms-2">Cancel</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

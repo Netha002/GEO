@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load geo_extras %}
+{% block title %}Monitoring History | {{ business.name }}{% endblock %}
+{% block page_title %}Historical Monitoring Runs &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+<div class="card mb-3">
+  <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <form method="get" class="d-flex flex-wrap gap-2">
+      <select name="status" class="form-select form-select-sm" style="width: 180px;">
+        <option value="">All Statuses</option>
+        {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+      </select>
+      <select name="trigger" class="form-select form-select-sm" style="width: 170px;">
+        <option value="">All Triggers</option>
+        {% for val, lbl in trigger_choices %}<option value="{{ val }}" {% if trigger_filter == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+    </form>
+    <a href="{% url 'monitoring:execution' business.id %}" class="btn btn-primary btn-sm">New Monitoring Run</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Run</th><th>Date</th><th>Trigger</th><th>Version</th><th>Executions</th>
+          <th class="text-end">Mention Rate</th><th class="text-end">Citation Rate</th><th class="text-end">Recommend Rate</th>
+          <th>Status</th><th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in page_obj %}
+        <tr>
+          <td class="fw-semibold">#{{ r.id }} {% if r.is_demo_data %}<span class="badge text-bg-warning">Demo</span>{% endif %}</td>
+          <td>{{ r.started_at|date:"d M Y H:i" }}</td>
+          <td>{{ r.get_trigger_type_display }}{% if r.period_key %}<div class="text-muted" style="font-size: 0.72rem;">{{ r.period_key }}</div>{% endif %}</td>
+          <td>{% if r.prompt_set_version %}v{{ r.prompt_set_version.version_number }}{% else %}—{% endif %}</td>
+          <td>{{ r.completed_executions }}/{{ r.planned_executions }}{% if r.failed_executions %} <span class="text-danger">({{ r.failed_executions }} failed)</span>{% endif %}</td>
+          <td class="text-end">{% if r.overall_metric %}{{ r.overall_metric.brand_mention_rate|fmt_pct }}{% else %}—{% endif %}</td>
+          <td class="text-end">{% if r.overall_metric %}{{ r.overall_metric.website_citation_rate|fmt_pct }}{% else %}—{% endif %}</td>
+          <td class="text-end">{% if r.overall_metric %}{{ r.overall_metric.recommendation_rate|fmt_pct }}{% else %}—{% endif %}</td>
+          <td><span class="badge {% if r.status == 'completed' %}text-bg-success{% elif r.status == 'partial' %}text-bg-warning{% elif r.status == 'failed' %}text-bg-danger{% else %}text-bg-primary{% endif %}">{{ r.get_status_display }}</span></td>
+          <td class="text-end">
+            <a href="{% url 'monitoring:run_detail' business.id r.id %}" class="btn btn-outline-secondary btn-sm">Details</a>
+            <a href="{% url 'dashboard:overview' %}?run={{ r.id }}" class="btn btn-outline-primary btn-sm">Dashboard</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10" class="text-center text-secondary py-4">No monitoring runs recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+{% endblock %}

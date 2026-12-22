@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% load geo_extras %}
+{% block title %}AI Answer Details | GEO Intelligence{% endblock %}
+{% block page_title %}AI Answer Inspection{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <a href="{% url 'dashboard:overview' %}?run={{ run.id }}" class="btn btn-outline-secondary btn-sm">&larr; Back to Overview</a>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <div class="small text-secondary">Benchmark Question (Run #{{ run.id }} &bull; {{ run.started_at|date:"d M Y H:i" }})</div>
+    <h5 class="fw-semibold mt-1 mb-0">{{ question_text }}</h5>
+  </div>
+</div>
+
+<div class="row g-4">
+  {% for ex in executions %}
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <div>
+          <span class="badge {% if ex.platform == 'openai' %}badge-openai{% else %}badge-gemini{% endif %} text-uppercase me-2">{{ ex.platform }}</span>
+          <small class="text-secondary">{{ ex.model_identifier|default:"—" }}</small>
+        </div>
+        <span class="badge {% if ex.status == 'success' %}text-bg-success{% else %}text-bg-danger{% endif %}">{{ ex.get_status_display }}</span>
+      </div>
+      <div class="card-body">
+        {% if ex.status != 'success' %}
+          <div class="alert alert-danger small mb-0">Execution failed: {{ ex.error_message|default:"Unknown provider error" }}</div>
+        {% elif ex.ai_response %}
+          {% if ex.ai_response.is_mock %}
+          <div class="badge text-bg-warning mb-2">Mock / Development Fixture Response</div>
+          {% endif %}
+          <h6 class="small fw-semibold text-uppercase text-secondary">Complete AI Answer</h6>
+          <div class="p-3 bg-light rounded small mb-3" style="white-space: pre-wrap;">{{ ex.ai_response.answer_text }}</div>
+
+          <h6 class="small fw-semibold text-uppercase text-secondary">Brand &amp; Competitor Detection Evidence</h6>
+          {% if ex.ai_response.brand_mentions.all %}
+            {% for m in ex.ai_response.brand_mentions.all %}
+            <div class="evidence-quote mb-2">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <strong>{{ m.brand_name }}</strong>
+                <div>
+                  <span class="badge {% if m.entity_type == 'business' %}text-bg-primary{% else %}text-bg-secondary{% endif %}">{{ m.get_entity_type_display }}</span>
+                  <span class="badge {% if m.sentiment == 'recommended' %}text-bg-success{% elif m.sentiment == 'negative' %}text-bg-danger{% else %}text-bg-light text-dark border{% endif %}">{{ m.get_sentiment_display }}</span>
+                  {% if m.position and m.position_type == 'explicit_rank' %}
+                    <span class="badge text-bg-dark">Rank #{{ m.position }}</span>
+                  {% elif m.appearance_order %}
+                    <span class="badge text-bg-light text-secondary border" title="First appearance order (not an explicit recommendation rank)">Order #{{ m.appearance_order }}</span>
+                  {% endif %}
+                  <span class="badge text-bg-light text-secondary border" title="Heuristic confidence score">Conf {{ m.confidence|fmt_confidence }}</span>
+                </div>
+              </div>
+              <div class="text-secondary fst-italic">"{{ m.evidence_text }}"</div>
+            </div>
+            {% endfor %}
+          {% else %}
+            <p class="small text-secondary">Neither your business nor any configured competitors were detected in this response.</p>
+          {% endif %}
+
+          <h6 class="small fw-semibold text-uppercase text-secondary mt-3">Explicit Answer Citations ({{ ex.explicit_citations|length }})</h6>
+          {% if ex.explicit_citations %}
+          <ul class="list-group list-group-flush small">
+            {% for c in ex.explicit_citations %}
+            <li class="list-group-item px-0">
+              <div class="d-flex justify-content-between">
+                {% if c.original_url|safe_http_url %}
+                  <a href="{{ c.original_url|safe_http_url }}" target="_blank" rel="noopener noreferrer" class="fw-medium text-truncate" style="max-width: 75%;">{{ c.page_title|default:c.original_url }}</a>
+                {% else %}
+                  <span class="fw-medium text-truncate" style="max-width: 75%;">{{ c.page_title|default:c.original_url }}</span>
+                {% endif %}
+                <span class="badge {% if c.classification == 'customer' %}text-bg-success{% elif c.classification == 'competitor' %}text-bg-warning{% else %}text-bg-light text-dark border{% endif %}">{{ c.get_classification_display }}</span>
+              </div>
+              <div class="text-secondary text-truncate">{{ c.original_url }}</div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="small text-secondary">No explicit citations returned in final answer metadata.</p>
+          {% endif %}
+
+          {% if ex.retrieved_only_sources %}
+          <h6 class="small fw-semibold text-uppercase text-secondary mt-3">Retrieved / Consulted Sources — Not Cited in Answer ({{ ex.retrieved_only_sources|length }})</h6>
+          <ul class="list-group list-group-flush small">
+            {% for s in ex.retrieved_only_sources %}
+            <li class="list-group-item px-0">
+              <div class="d-flex justify-content-between">
+                {% if s.original_url|safe_http_url %}
+                  <a href="{{ s.original_url|safe_http_url }}" target="_blank" rel="noopener noreferrer" class="text-secondary text-truncate" style="max-width: 75%;">{{ s.page_title|default:s.original_url }}</a>
+                {% else %}
+                  <span class="text-secondary text-truncate" style="max-width: 75%;">{{ s.page_title|default:s.original_url }}</span>
+                {% endif %}
+                <span class="badge text-bg-light text-secondary border">{{ s.source_type }}</span>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+
+          {% if ex.legacy_unknown_citations %}
+          <h6 class="small fw-semibold text-uppercase text-secondary mt-3">Legacy / Unverified Historical Citations ({{ ex.legacy_unknown_citations|length }})</h6>
+          <ul class="list-group list-group-flush small">
+            {% for s in ex.legacy_unknown_citations %}
+            <li class="list-group-item px-0">
+              <div class="d-flex justify-content-between">
+                {% if s.original_url|safe_http_url %}
+                  <a href="{{ s.original_url|safe_http_url }}" target="_blank" rel="noopener noreferrer" class="text-secondary text-truncate" style="max-width: 75%;">{{ s.page_title|default:s.original_url }}</a>
+                {% else %}
+                  <span class="text-secondary text-truncate" style="max-width: 75%;">{{ s.page_title|default:s.original_url }}</span>
+                {% endif %}
+                <span class="badge text-bg-light text-secondary border">legacy_unknown</span>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+
+          {% if ex.platform == 'gemini' and ex.ai_response.search_metadata.search_entry_point_html %}
+          <div class="mt-3 pt-3 border-top">
+            <div class="small fw-semibold text-secondary mb-1">Google Search Grounding Suggestions</div>
+            {{ ex.ai_response.search_metadata.search_entry_point_html|sanitize_provider_html }}
+          </div>
+          {% endif %}
+          {% if ex.platform == 'gemini' and ex.ai_response.search_metadata.grounding_status %}
+          <div class="mt-2 small text-secondary">Grounding Status: <strong>{{ ex.ai_response.search_metadata.grounding_status }}</strong></div>
+          {% endif %}
+        {% endif %}
+      </div>
+      <div class="card-footer bg-white small text-secondary d-flex justify-content-between">
+        <span>Search Executed: <strong>{{ ex.search_executed|yesno:"Yes,No" }}</strong></span>
+        <span>Latency: {{ ex.latency_ms }} ms</span>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

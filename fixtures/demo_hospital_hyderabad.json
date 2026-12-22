@@ -1,0 +1,66 @@
+{
+  "is_demo_data": true,
+  "disclaimer": "Sample demonstration dataset for local development. Metrics reflect fixture-simulated controlled API monitoring responses.",
+  "business": {
+    "name": "Deccan Heart & Multispeciality Hospital",
+    "website_url": "https://www.deccanheartcare.in",
+    "category": "Multispeciality Hospital",
+    "description": "NABH-accredited tertiary care hospital in Hyderabad specialising in Cardiology, Orthopaedics, Neurology, and 24/7 Emergency Medicine across Kukatpally and Banjara Hills.",
+    "country": "India",
+    "state": "Telangana",
+    "city": "Hyderabad",
+    "contact_email": "info@deccanheartcare.in",
+    "services": [
+      "Cardiology & Interventional Heart Care",
+      "Orthopaedics & Joint Replacement",
+      "Neurology & Stroke Care",
+      "24/7 Emergency & Trauma Care",
+      "Preventive Health Checkups"
+    ],
+    "aliases": [
+      "Deccan Heart Care",
+      "Deccan Multispeciality Hospital",
+      "DHMH Hyderabad"
+    ]
+  },
+  "competitors": [
+    {
+      "name": "Apollo Hospitals Hyderabad",
+      "website_url": "https://www.apollohospitals.com",
+      "category": "Multispeciality Hospital",
+      "location": "Jubilee Hills, Hyderabad",
+      "aliases": [
+        "Apollo Hospitals",
+        "Apollo Jubilee Hills"
+      ]
+    },
+    {
+      "name": "Yashoda Hospitals",
+      "website_url": "https://www.yashodahospitals.com",
+      "category": "Multispeciality Hospital",
+      "location": "Somajiguda & Hi-Tech City, Hyderabad",
+      "aliases": [
+        "Yashoda Hospital Hyderabad"
+      ]
+    },
+    {
+      "name": "KIMS Hospitals",
+      "website_url": "https://www.kimshospitals.com",
+      "category": "Multispeciality Hospital",
+      "location": "Secunderabad & Kondapur, Hyderabad",
+      "aliases": [
+        "KIMS Hospital",
+        "Krishna Institute of Medical Sciences"
+      ]
+    },
+    {
+      "name": "CARE Hospitals",
+      "website_url": "https://www.carehospitals.com",
+      "category": "Multispeciality Hospital",
+      "location": "Banjara Hills, Hyderabad",
+      "aliases": [
+        "CARE Hospital Banjara Hills"
+      ]
+    }
+  ]
+}

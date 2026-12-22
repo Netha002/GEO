@@ -1,0 +1,135 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}{{ customer.display_name }} | Admin Portal{% endblock %}
+{% block page_title %}Customer &mdash; {{ customer.display_name }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <a href="{% url 'admin_portal:customers' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to Customers</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'admin_portal:customer_edit' customer.id %}" class="btn btn-outline-secondary btn-sm">Edit Details</a>
+    <a href="{% url 'admin_portal:subscription_assign' %}?customer={{ customer.id }}" class="btn btn-primary btn-sm">Assign Subscription</a>
+    <form method="post" action="{% url 'admin_portal:customer_toggle_status' customer.id %}" data-confirm="{% if customer.is_active %}Deactivate this customer account?{% else %}Activate this customer account?{% endif %}">
+      {% csrf_token %}
+      <button type="submit" class="btn {% if customer.is_active %}btn-outline-danger{% else %}btn-success{% endif %} btn-sm">
+        {% if customer.is_active %}Deactivate{% else %}Activate{% endif %}
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Customer Account Info</div>
+      <div class="card-body small">
+        <p class="mb-1"><strong>Name:</strong> {{ customer.display_name }}</p>
+        <p class="mb-1"><strong>Username:</strong> <code>{{ customer.username }}</code></p>
+        <p class="mb-1"><strong>Email:</strong> {{ customer.email }}</p>
+        <p class="mb-1"><strong>Phone:</strong> {{ profile.phone_number|default:"—" }}</p>
+        <p class="mb-1"><strong>Company:</strong> {{ profile.company_name|default:"—" }}</p>
+        <p class="mb-1"><strong>Status:</strong> <span class="badge {% if customer.is_active %}text-bg-success{% else %}text-bg-danger{% endif %}">{{ customer.is_active|yesno:"Active,Inactive" }}</span></p>
+        <p class="mb-0"><strong>Joined:</strong> {{ customer.date_joined|date:"d M Y H:i" }}</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Current Subscription &amp; Usage</div>
+      <div class="card-body small">
+        {% if current_sub %}
+          <div class="row g-2 mb-2">
+            <div class="col-md-4"><strong>Plan:</strong> {{ current_sub.plan_name_snapshot }}</div>
+            <div class="col-md-4"><strong>Status:</strong> <span class="badge {% if current_sub.status == 'active' %}text-bg-success{% else %}text-bg-danger{% endif %}">{{ current_sub.get_status_display }}</span></div>
+            <div class="col-md-4"><strong>Payment:</strong> {{ current_sub.get_payment_status_display }}</div>
+            <div class="col-md-4"><strong>Amount:</strong> {{ current_sub.subscription_amount }}</div>
+            <div class="col-md-4"><strong>Paid:</strong> {{ current_sub.confirmed_amount_paid }}</div>
+            <div class="col-md-4"><strong>Outstanding:</strong> <strong class="{% if current_sub.outstanding_amount > 0 %}text-danger{% else %}text-success{% endif %}">{{ current_sub.outstanding_amount }}</strong></div>
+            <div class="col-md-6"><strong>Period:</strong> {{ current_sub.start_date|date:"d M Y" }} &ndash; {{ current_sub.expiry_date|date:"d M Y" }}</div>
+            <div class="col-md-6"><strong>Executions This Month:</strong> {{ monthly_usage }} (All time: {{ total_executions }})</div>
+          </div>
+          <a href="{% url 'admin_portal:subscription_detail' current_sub.id %}" class="btn btn-outline-primary btn-sm">Manage Subscription</a>
+          <a href="{% url 'admin_portal:payment_record' %}?subscription={{ current_sub.id }}" class="btn btn-success btn-sm">Record Payment</a>
+        {% else %}
+          {% if business_subs %}
+            <p class="mb-2">No account-wide subscription assigned; <strong>{{ business_subs|length }}</strong> active business-specific plan{{ business_subs|length|pluralize }} configured:</p>
+            <ul class="mb-2 ps-3">
+              {% for bs in business_subs %}
+              <li><a href="{% url 'admin_portal:subscription_detail' bs.id %}">{{ bs.scope_label }}: {{ bs.plan_name_snapshot }}</a> ({{ bs.get_status_display }} &bull; {{ bs.get_payment_status_display }})</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-secondary mb-2">No account-wide or business-specific subscription assigned yet.</p>
+          {% endif %}
+          <p class="mb-2"><strong>Executions This Month:</strong> {{ monthly_usage }} (All time: {{ total_executions }})</p>
+          <a href="{% url 'admin_portal:subscription_assign' %}?customer={{ customer.id }}" class="btn btn-primary btn-sm">Assign Plan</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Registered Businesses ({{ businesses|length }})</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Business</th><th>Domain</th><th>City</th><th>Active Questions</th><th>Monitoring Runs</th></tr></thead>
+      <tbody>
+        {% for b in businesses %}
+        <tr><td class="fw-medium">{{ b.name }}</td><td><code>{{ b.normalized_domain }}</code></td><td>{{ b.city }}</td><td>{{ b.active_prompts }}</td><td>{{ b.runs_count }}</td></tr>
+        {% empty %}
+        <tr><td colspan="5" class="text-center text-secondary py-3">No businesses registered yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Subscription History</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Plan</th><th>Scope</th><th>Period</th><th>Amount</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {% for s in subscriptions %}
+            <tr>
+              <td>{{ s.plan_name_snapshot }}{% if s.is_current %} <span class="badge text-bg-primary">Current</span>{% endif %}</td>
+              <td>{{ s.scope_label }}</td>
+              <td>{{ s.start_date|date:"d M Y" }} &ndash; {{ s.expiry_date|date:"d M Y" }}</td>
+              <td>{{ s.subscription_amount }}</td>
+              <td>{{ s.get_status_display }}</td>
+              <td class="text-end"><a href="{% url 'admin_portal:subscription_detail' s.id %}">Open</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-secondary py-3">No subscriptions recorded.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Payment History</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Date</th><th>Amount</th><th>Method</th><th>Status</th><th>Received</th></tr></thead>
+          <tbody>
+            {% for p in payments %}
+            <tr>
+              <td><a href="{% url 'admin_portal:payment_update' p.id %}">{{ p.payment_date|date:"d M Y" }}</a></td>
+              <td>{{ p.amount }}</td>
+              <td>{{ p.get_payment_method_display }}</td>
+              <td>{{ p.get_status_display }}</td>
+              <td>{{ p.is_received|yesno:"Yes,No" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No payments recorded.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

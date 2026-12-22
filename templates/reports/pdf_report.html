@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Monthly GEO Visibility Report - {{ report.business.name }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 18mm 16mm 18mm 16mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-size: 9px;
+        color: #64748b;
+        font-family: DejaVu Sans, Arial, sans-serif;
+      }
+      @bottom-left {
+        content: "GEO Intelligence Platform | Methodology v{{ report.methodology_version }}";
+        font-size: 9px;
+        color: #64748b;
+        font-family: DejaVu Sans, Arial, sans-serif;
+      }
+    }
+    body {
+      font-family: DejaVu Sans, Arial, sans-serif;
+      font-size: 10.5px;
+      color: #0f172a;
+      line-height: 1.45;
+    }
+    .header {
+      border-bottom: 2px solid #1d4ed8;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .header h1 { font-size: 20px; margin: 0 0 4px 0; color: #0f172a; }
+    .subtitle { font-size: 11px; color: #475569; }
+    .disclaimer {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      padding: 8px 10px;
+      border-radius: 4px;
+      font-size: 9px;
+      color: #475569;
+      margin-bottom: 14px;
+    }
+    h2 {
+      font-size: 13px;
+      color: #1e3a8a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 4px;
+      margin-top: 16px;
+      margin-bottom: 8px;
+      page-break-after: avoid;
+    }
+    .kpi-grid {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 8px 0;
+      margin: 0 -8px 12px -8px;
+    }
+    .kpi-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 10px;
+      text-align: center;
+      width: 25%;
+    }
+    .kpi-label { font-size: 9px; color: #64748b; text-transform: uppercase; }
+    .kpi-num { font-size: 18px; font-weight: bold; color: #1d4ed8; margin-top: 3px; }
+    .kpi-sub { font-size: 8.5px; color: #64748b; }
+    table.data {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      font-size: 9.5px;
+    }
+    table.data th, table.data td {
+      border: 1px solid #e2e8f0;
+      padding: 6px 7px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.data th {
+      background: #f1f5f9;
+      font-weight: bold;
+      color: #334155;
+    }
+    .chart-wrap { text-align: center; margin: 10px 0; page-break-inside: avoid; }
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 8.5px;
+      background: #e2e8f0;
+    }
+    .page-break { page-break-before: always; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Monthly GEO AI Visibility Report</h1>
+    <div class="subtitle">
+      <strong>{{ report.business.name }}</strong> &bull; {{ report.business.category }} &bull; {{ report.business.location }}<br>
+      Website: {{ report.business.website_url }} &bull; Reporting Period: <strong>{{ report.reporting_period.label }}</strong> ({{ report.reporting_period.start }} to {{ report.reporting_period.end }})
+    </div>
+  </div>
+
+  <div class="disclaimer">
+    <strong>Measurement Scope:</strong> {{ report.disclaimer }}
+    {% if report.business.is_demo_data %}<strong> [DEMONSTRATION DATA]</strong>{% endif %}
+  </div>
+
+  <h2>1. Executive Summary</h2>
+  <p>{{ report.executive_summary }}</p>
+
+  <h2>2. Overall AI Visibility Metrics</h2>
+  <table class="kpi-grid">
+    <tr>
+      <td class="kpi-box">
+        <div class="kpi-label">Brand Mention Rate</div>
+        <div class="kpi-num">{% if report.overall_visibility.brand_mention_rate.rate is not None %}{{ report.overall_visibility.brand_mention_rate.rate }}%{% else %}N/A{% endif %}</div>
+        <div class="kpi-sub">{{ report.overall_visibility.brand_mention_rate.numerator }}/{{ report.overall_visibility.brand_mention_rate.denominator }} valid</div>
+      </td>
+      <td class="kpi-box">
+        <div class="kpi-label">Website Citation Rate</div>
+        <div class="kpi-num">{% if report.overall_visibility.website_citation_rate.rate is not None %}{{ report.overall_visibility.website_citation_rate.rate }}%{% else %}N/A{% endif %}</div>
+        <div class="kpi-sub">{{ report.overall_visibility.website_citation_rate.numerator }}/{{ report.overall_visibility.website_citation_rate.denominator }} searchable</div>
+      </td>
+      <td class="kpi-box">
+        <div class="kpi-label">Recommendation Rate</div>
+        <div class="kpi-num">{% if report.overall_visibility.recommendation_rate.rate is not None %}{{ report.overall_visibility.recommendation_rate.rate }}%{% else %}N/A{% endif %}</div>
+        <div class="kpi-sub">{{ report.overall_visibility.recommendation_rate.numerator }}/{{ report.overall_visibility.recommendation_rate.denominator }} valid</div>
+      </td>
+      <td class="kpi-box">
+        <div class="kpi-label">Share of Voice</div>
+        <div class="kpi-num">{% if report.overall_visibility.competitor_share_of_voice.rate is not None %}{{ report.overall_visibility.competitor_share_of_voice.rate }}%{% else %}N/A{% endif %}</div>
+        <div class="kpi-sub">{{ report.overall_visibility.competitor_share_of_voice.numerator }}/{{ report.overall_visibility.competitor_share_of_voice.denominator }} mentions</div>
+      </td>
+    </tr>
+  </table>
+
+  <h2>3. OpenAI vs Gemini Platform Performance</h2>
+  <table class="data">
+    <thead>
+      <tr>
+        <th>Platform</th>
+        <th>Valid / Planned</th>
+        <th>Brand Mention Rate</th>
+        <th>Website Citation Rate</th>
+        <th>Recommendation Rate</th>
+        <th>Share of Voice</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if report.openai_performance %}
+      <tr>
+        <td><strong>OpenAI (Web Search)</strong></td>
+        <td>{{ report.openai_performance.valid_responses }} / {{ report.openai_performance.total_planned }}</td>
+        <td>{{ report.openai_performance.brand_mention_rate.rate|default:"N/A" }}% ({{ report.openai_performance.brand_mention_rate.numerator }}/{{ report.openai_performance.brand_mention_rate.denominator }})</td>
+        <td>{{ report.openai_performance.website_citation_rate.rate|default:"N/A" }}% ({{ report.openai_performance.website_citation_rate.numerator }}/{{ report.openai_performance.website_citation_rate.denominator }})</td>
+        <td>{{ report.openai_performance.recommendation_rate.rate|default:"N/A" }}%</td>
+        <td>{{ report.openai_performance.competitor_share_of_voice.rate|default:"N/A" }}%</td>
+      </tr>
+      {% endif %}
+      {% if report.gemini_performance %}
+      <tr>
+        <td><strong>Gemini (Google Search Grounding)</strong></td>
+        <td>{{ report.gemini_performance.valid_responses }} / {{ report.gemini_performance.total_planned }}</td>
+        <td>{{ report.gemini_performance.brand_mention_rate.rate|default:"N/A" }}% ({{ report.gemini_performance.brand_mention_rate.numerator }}/{{ report.gemini_performance.brand_mention_rate.denominator }})</td>
+        <td>{{ report.gemini_performance.website_citation_rate.rate|default:"N/A" }}% ({{ report.gemini_performance.website_citation_rate.numerator }}/{{ report.gemini_performance.website_citation_rate.denominator }})</td>
+        <td>{{ report.gemini_performance.recommendation_rate.rate|default:"N/A" }}%</td>
+        <td>{{ report.gemini_performance.competitor_share_of_voice.rate|default:"N/A" }}%</td>
+      </tr>
+      {% endif %}
+    </tbody>
+  </table>
+
+  <div class="chart-wrap">{{ report.platform_comparison_svg|safe }}</div>
+
+  <h2>4. Historical Visibility Trend Charts</h2>
+  <div class="chart-wrap">{{ report.historical_trend.svg|safe }}</div>
+
+  <div class="page-break"></div>
+
+  <h2>5. Brand Mention Sentiment &amp; Website Citation Breakdown</h2>
+  <table class="data">
+    <thead>
+      <tr><th>Brand Mention Classification</th><th>Count</th><th>Citation Source Category</th><th>Count</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Positively Recommended</td><td>{{ report.brand_mention_analysis.recommended_count }}</td><td>Customer Website ({{ report.business.normalized_domain }})</td><td>{{ report.citation_analysis.breakdown.customer }}</td></tr>
+      <tr><td>Neutrally Mentioned</td><td>{{ report.brand_mention_analysis.neutral_count }}</td><td>Competitor Websites</td><td>{{ report.citation_analysis.breakdown.competitor }}</td></tr>
+      <tr><td>Negatively Mentioned</td><td>{{ report.brand_mention_analysis.negative_count }}</td><td>External Sources</td><td>{{ report.citation_analysis.breakdown.external }}</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6. Competitor Comparison</h2>
+  <table class="data">
+    <thead>
+      <tr><th>Competitor</th><th>Mention Rate</th><th>Recommendation Rate</th><th>Share of Voice</th></tr>
+    </thead>
+    <tbody>
+      {% for name, stats in report.competitor_comparison.items %}
+      <tr>
+        <td>{{ name }}</td>
+        <td>{{ stats.mention_rate.rate|default:"N/A" }}% ({{ stats.mention_rate.numerator }}/{{ stats.mention_rate.denominator }})</td>
+        <td>{{ stats.recommendation_rate.rate|default:"N/A" }}%</td>
+        <td>{{ stats.share_of_voice.rate|default:"N/A" }}%</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4">No competitors configured during this period.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>7. Questions Where {{ report.business.name }} Appeared ({{ report.appeared_questions|length }})</h2>
+  <table class="data">
+    <thead><tr><th>Question</th><th>Mentioned On</th><th>Recommended On</th><th>Cited On</th></tr></thead>
+    <tbody>
+      {% for q in report.appeared_questions %}
+      <tr>
+        <td>{{ q.question }}</td>
+        <td>{{ q.platforms_mentioned|join:", "|upper }}</td>
+        <td>{{ q.platforms_recommended|join:", "|upper|default:"—" }}</td>
+        <td>{{ q.platforms_cited|join:", "|upper|default:"—" }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4">None recorded in this period.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>8. Questions Where {{ report.business.name }} Did Not Appear ({{ report.missing_questions|length }})</h2>
+  <table class="data">
+    <thead><tr><th>Question</th><th>Competitors Appearing Instead</th></tr></thead>
+    <tbody>
+      {% for q in report.missing_questions %}
+      <tr>
+        <td>{{ q.question }}</td>
+        <td>{{ q.competitors_seen|join:", "|default:"None" }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="2">Your business appeared in every benchmark question tested this month.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>9. Frequently Cited Websites &amp; URLs</h2>
+  <table class="data">
+    <thead><tr><th>URL / Page Title</th><th>Domain</th><th>Category</th><th>Citations</th><th>Platforms</th></tr></thead>
+    <tbody>
+      {% for u in report.citation_analysis.top_urls %}
+      <tr>
+        <td>{{ u.title|default:u.url }}</td>
+        <td>{{ u.domain }}</td>
+        <td>{{ u.classification }}</td>
+        <td>{{ u.count }}</td>
+        <td>{{ u.platforms|join:", "|upper }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5">No citations recorded during this reporting period.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>10. Data-Driven Improvement Opportunities</h2>
+  <ul>
+    {% for opp in report.improvement_opportunities %}
+    <li style="margin-bottom: 5px;">{{ opp }}</li>
+    {% endfor %}
+  </ul>
+</body>
+</html>

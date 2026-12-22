@@ -1,0 +1,98 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Subscription #{{ sub.id }} | Admin Portal{% endblock %}
+{% block page_title %}Subscription #{{ sub.id }} &mdash; {{ sub.customer.display_name }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <a href="{% url 'admin_portal:subscriptions' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to Subscriptions</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'admin_portal:payment_record' %}?subscription={{ sub.id }}" class="btn btn-success btn-sm"><i class="bi bi-cash-coin me-1"></i>Record Payment</a>
+    <a href="{% url 'admin_portal:subscription_change' sub.id %}" class="btn btn-primary btn-sm">Renew / Change Plan</a>
+    {% if sub.status == 'active' %}
+    <form method="post" action="{% url 'admin_portal:subscription_deactivate' sub.id %}" data-confirm="Deactivate subscription #{{ sub.id }}? Historical records and payments will be preserved.">
+      {% csrf_token %}
+      <input type="hidden" name="reason" value="Deactivated by Admin from subscription detail view">
+      <button type="submit" class="btn btn-outline-danger btn-sm">Deactivate</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Subscription Amount</div><div class="kpi-value mt-1">{{ sub.subscription_amount }}</div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Confirmed Paid</div><div class="kpi-value text-success mt-1">{{ sub.confirmed_amount_paid }}</div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Outstanding Balance</div><div class="kpi-value {% if sub.outstanding_amount > 0 %}text-danger{% else %}text-secondary{% endif %} mt-1">{{ sub.outstanding_amount }}</div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Payment Status</div><div class="mt-2"><span class="badge fs-6 {% if sub.payment_status == 'paid' %}text-bg-success{% elif sub.payment_status == 'partially_paid' %}text-bg-warning{% elif sub.payment_status == 'overdue' %}text-bg-danger{% else %}text-bg-secondary{% endif %}">{{ sub.get_payment_status_display }}</span></div></div></div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Subscription Snapshot &amp; Terms</div>
+  <div class="card-body small row g-2">
+    <div class="col-md-4"><strong>Customer:</strong> <a href="{% url 'admin_portal:customer_detail' sub.customer_id %}">{{ sub.customer.display_name }} ({{ sub.customer.email }})</a></div>
+    <div class="col-md-4"><strong>Plan (Snapshot):</strong> {{ sub.plan_name_snapshot }}</div>
+    <div class="col-md-4"><strong>Status:</strong> {{ sub.get_status_display }}{% if sub.is_current %} (Current){% endif %}</div>
+    <div class="col-md-4"><strong>Billing Cycle:</strong> {{ sub.get_billing_cycle_display }}</div>
+    <div class="col-md-4"><strong>Period:</strong> {{ sub.start_date|date:"d M Y" }} &ndash; {{ sub.expiry_date|date:"d M Y" }}</div>
+    <div class="col-md-4"><strong>Assigned By:</strong> {{ sub.assigned_by.display_name|default:"—" }}</div>
+    <div class="col-md-4"><strong>Payment Method:</strong> {{ sub.get_payment_method_display }}</div>
+    <div class="col-md-4"><strong>Reference #:</strong> {{ sub.reference_number|default:"—" }}</div>
+    <div class="col-md-4"><strong>Scope:</strong> {{ sub.scope_label }}</div>
+    <div class="col-12 mt-2"><strong>Snapshotted Limits:</strong>
+      Max Businesses: <strong>{{ sub.limits_snapshot.max_businesses }}</strong> &bull;
+      Max Questions/Business: <strong>{{ sub.limits_snapshot.max_questions_per_business }}</strong> &bull;
+      Frequency: <strong>{{ sub.frequency_label }}</strong> &bull;
+      Monthly Executions: <strong>{{ sub.limits_snapshot.monthly_execution_limit }}</strong> &bull;
+      Platforms: <strong>{{ sub.limits_snapshot.allowed_platforms|join:", "|upper }}</strong>
+    </div>
+    {% if sub.admin_remarks %}<div class="col-12"><strong>Admin Remarks:</strong> {{ sub.admin_remarks }}</div>{% endif %}
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Payments Recorded ({{ payments|length }})</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th><th>Received</th><th>Recorded By</th><th class="text-end">Action</th></tr></thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td>{{ p.payment_date|date:"d M Y" }}</td>
+          <td class="fw-semibold">{{ p.amount }}</td>
+          <td>{{ p.get_payment_method_display }}</td>
+          <td>{{ p.reference_number|default:"—" }}</td>
+          <td>{{ p.get_status_display }}</td>
+          <td>{{ p.is_received|yesno:"Yes,No" }}</td>
+          <td>{{ p.recorded_by.display_name|default:"—" }}</td>
+          <td class="text-end"><a href="{% url 'admin_portal:payment_update' p.id %}">Update / History</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-secondary py-3">No payments recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white fw-semibold">Subscription History &amp; Audit Trail</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Timestamp</th><th>Action</th><th>Plan Change</th><th>Status</th><th>Payment Status</th><th>Changed By</th><th>Notes</th></tr></thead>
+      <tbody>
+        {% for h in history %}
+        <tr>
+          <td>{{ h.changed_at|date:"d M Y H:i" }}</td>
+          <td><code>{{ h.action }}</code></td>
+          <td>{{ h.previous_plan_name|default:"—" }} &rarr; {{ h.new_plan_name|default:"—" }}</td>
+          <td>{{ h.previous_status|default:"—" }} &rarr; {{ h.new_status|default:"—" }}</td>
+          <td>{{ h.previous_payment_status|default:"—" }} &rarr; {{ h.new_payment_status|default:"—" }}</td>
+          <td>{{ h.changed_by.display_name|default:"System" }}</td>
+          <td>{{ h.notes }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary py-3">No history entries yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

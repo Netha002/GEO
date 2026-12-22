@@ -1,0 +1,92 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Admin Dashboard | GEO Intelligence{% endblock %}
+{% block page_title %}Admin Dashboard{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+  <a href="{% url 'admin_portal:customer_create' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-person-plus me-1"></i>New Customer</a>
+  <a href="{% url 'admin_portal:subscription_assign' %}" class="btn btn-primary btn-sm"><i class="bi bi-card-checklist me-1"></i>Assign Subscription</a>
+  <a href="{% url 'admin_portal:payment_record' %}" class="btn btn-success btn-sm"><i class="bi bi-cash-coin me-1"></i>Record Payment</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-2"><div class="kpi-card"><div class="small text-secondary">Total Customers</div><div class="kpi-value text-primary mt-1">{{ kpis.total_customers }}</div></div></div>
+  <div class="col-sm-6 col-xl-2"><div class="kpi-card"><div class="small text-secondary">Active Customers</div><div class="kpi-value text-success mt-1">{{ kpis.active_customers }}</div></div></div>
+  <div class="col-sm-6 col-xl-2"><div class="kpi-card"><div class="small text-secondary">Inactive Customers</div><div class="kpi-value text-secondary mt-1">{{ kpis.inactive_customers }}</div></div></div>
+  <div class="col-sm-6 col-xl-2"><div class="kpi-card"><div class="small text-secondary">Registered Businesses</div><div class="kpi-value text-dark mt-1">{{ kpis.total_businesses }}</div></div></div>
+  <div class="col-sm-6 col-xl-2"><div class="kpi-card"><div class="small text-secondary">Active Subscriptions</div><div class="kpi-value text-success mt-1">{{ kpis.active_subscriptions }}</div></div></div>
+  <div class="col-sm-6 col-xl-2"><div class="kpi-card"><div class="small text-secondary">Expired Subscriptions</div><div class="kpi-value text-danger mt-1">{{ kpis.expired_subscriptions }}</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Pending / Overdue Payments</div><div class="kpi-value text-warning mt-1">{{ kpis.pending_manual_payments }}</div><div class="small text-muted">Collected: {{ kpis.collected_revenue_total }}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Total AI Executions</div><div class="kpi-value text-dark mt-1">{{ kpis.total_executions }}</div><div class="small text-danger">Failed: {{ kpis.failed_executions_total }}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">OpenAI API Usage</div><div class="kpi-value text-success mt-1">{{ kpis.openai_calls }}</div><div class="small text-muted">{{ kpis.openai_tokens }} tokens</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Gemini API Usage</div><div class="kpi-value text-primary mt-1">{{ kpis.gemini_calls }}</div><div class="small text-muted">{{ kpis.gemini_tokens }} tokens</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6"><div class="card"><div class="card-header bg-white fw-semibold">Customer Registration Trends</div><div class="card-body position-relative" style="height: 250px;"><canvas id="adminRegistrationsChart"></canvas></div></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-header bg-white fw-semibold">Monthly Revenue (Received Manual Payments)</div><div class="card-body position-relative" style="height: 250px;"><canvas id="adminRevenueChart"></canvas></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-4"><div class="card"><div class="card-header bg-white fw-semibold">Subscription Distribution</div><div class="card-body position-relative" style="height: 240px;"><canvas id="adminSubDistChart"></canvas></div></div></div>
+  <div class="col-lg-4"><div class="card"><div class="card-header bg-white fw-semibold">Plan-Wise Customer Distribution</div><div class="card-body position-relative" style="height: 240px;"><canvas id="adminPlanDistChart"></canvas></div></div></div>
+  <div class="col-lg-4"><div class="card"><div class="card-header bg-white fw-semibold">AI Executions &amp; Failures</div><div class="card-body position-relative" style="height: 240px;"><canvas id="adminExecutionsChart"></canvas></div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Recent Failed / Partial Monitoring Runs</span>
+        <a href="{% url 'admin_portal:monitoring' %}" class="small text-nowrap ms-2 flex-shrink-0">View All &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Run</th><th>Business</th><th>Status</th><th>Date</th></tr></thead>
+          <tbody>
+            {% for r in recent_failed_runs %}
+            <tr>
+              <td><a href="{% url 'admin_portal:monitoring_run_detail' r.id %}">#{{ r.id }}</a></td>
+              <td>{{ r.business.name }}</td>
+              <td><span class="badge {% if r.status == 'failed' %}text-bg-danger{% else %}text-bg-warning{% endif %}">{{ r.get_status_display }}</span></td>
+              <td>{{ r.started_at|date:"d M Y H:i" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-secondary py-3">No failed or partial monitoring runs.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Recent Administrative Audit Events</span>
+        <a href="{% url 'admin_portal:audit_log' %}" class="small text-nowrap ms-2 flex-shrink-0">Audit Log &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Action</th><th>Target</th><th>By</th><th>Time</th></tr></thead>
+          <tbody>
+            {% for ev in recent_audit_logs %}
+            <tr>
+              <td><code>{{ ev.action }}</code></td>
+              <td>{{ ev.target_label|default:ev.target_type }}</td>
+              <td>{{ ev.actor.display_name|default:"System" }}</td>
+              <td>{{ ev.created_at|date:"d M H:i" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-secondary py-3">No admin events logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ chart_payload|json_script:"adminChartPayload" }}
+{% endblock %}

@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% block title %}My Subscription | GEO Intelligence{% endblock %}
+{% block page_title %}My Subscription &amp; Plan Usage{% endblock %}
+{% block content %}
+{% if not has_any_active_subscription and not current_business_subs %}
+<div class="alert alert-warning small mb-3">
+  {% if usage_summary.limits.subscription_status == 'unassigned' %}
+    <strong>Pending Plan Assignment:</strong> No subscription plan has been assigned to your account or businesses yet. Please contact your administrator to activate a plan and unlock monitoring, question generation, and reporting.
+  {% else %}
+    <strong>Subscription {{ usage_summary.limits.subscription_status|title }}:</strong> Your <strong>{{ usage_summary.limits.plan_name }}</strong> subscription is not currently active. Please contact your administrator to renew or reactivate access.
+  {% endif %}
+</div>
+{% elif not usage_summary.limits.has_active_subscription and current_business_subs %}
+<div class="alert alert-info small mb-3">
+  <strong>Business-Specific Plan Coverage:</strong> Your account uses business-specific subscription plan(s) listed below{% if active_business_sub_count %} ({{ active_business_sub_count }} active){% endif %}. Adding new businesses still requires an active account-wide subscription assigned by your administrator.
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div class="small text-secondary">Current Coverage</div>
+      {% if current_sub %}
+        <div class="kpi-value text-primary mt-1">{{ usage_summary.limits.plan_name }}</div>
+        <div class="small text-muted mt-1">
+          Account-Wide &bull; Status:
+          <strong class="{% if usage_summary.limits.has_active_subscription %}text-success{% else %}text-danger{% endif %}">{{ usage_summary.limits.subscription_status|title }}</strong>
+        </div>
+      {% elif current_business_subs %}
+        <div class="kpi-value text-primary mt-1">{{ current_business_subs|length }} Business Plan{{ current_business_subs|length|pluralize }}</div>
+        <div class="small text-muted mt-1">
+          <strong class="{% if active_business_sub_count %}text-success{% else %}text-danger{% endif %}">{{ active_business_sub_count }} Active</strong>
+          (No account-wide plan)
+        </div>
+      {% else %}
+        <div class="kpi-value text-primary mt-1">{{ usage_summary.limits.plan_name }}</div>
+        <div class="small text-muted mt-1">
+          Status: <strong class="text-danger">{{ usage_summary.limits.subscription_status|title }}</strong>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div class="small text-secondary">{% if current_sub %}Account Subscription Amount{% elif current_business_subs %}Business Plans Total{% else %}Subscription Amount{% endif %}</div>
+      {% if current_sub %}
+        <div class="kpi-value mt-1">{{ current_sub.subscription_amount }}</div>
+        <div class="small text-muted mt-1">{{ current_sub.get_billing_cycle_display }} &bull; {{ current_sub.get_payment_status_display }}</div>
+      {% elif current_business_subs %}
+        <div class="kpi-value mt-1">{{ business_subs_total_amount }}</div>
+        <div class="small text-muted mt-1">Across {{ current_business_subs|length }} business-specific plan{{ current_business_subs|length|pluralize }}</div>
+      {% else %}
+        <div class="kpi-value mt-1">—</div>
+        <div class="small text-muted mt-1">Pending Admin assignment</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div class="small text-secondary">Confirmed Paid</div>
+      {% if current_sub %}
+        <div class="kpi-value text-success mt-1">{{ current_sub.confirmed_amount_paid }}</div>
+        <div class="small text-muted mt-1">Account-wide verified payments</div>
+      {% elif current_business_subs %}
+        <div class="kpi-value text-success mt-1">{{ business_subs_total_paid }}</div>
+        <div class="small text-muted mt-1">Business plans verified payments</div>
+      {% else %}
+        <div class="kpi-value text-success mt-1">—</div>
+        <div class="small text-muted mt-1">Manual payment verification</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div class="small text-secondary">Outstanding Balance</div>
+      {% if current_sub %}
+        <div class="kpi-value {% if current_sub.outstanding_amount > 0 %}text-danger{% else %}text-secondary{% endif %} mt-1">{{ current_sub.outstanding_amount }}</div>
+        <div class="small text-muted mt-1">Valid {{ current_sub.start_date|date:"d M Y" }} &ndash; {{ current_sub.expiry_date|date:"d M Y" }}</div>
+      {% elif current_business_subs %}
+        <div class="kpi-value {% if business_subs_total_outstanding > 0 %}text-danger{% else %}text-secondary{% endif %} mt-1">{{ business_subs_total_outstanding }}</div>
+        <div class="small text-muted mt-1">See per-business validity below</div>
+      {% else %}
+        <div class="kpi-value text-secondary mt-1">0.00</div>
+        <div class="small text-muted mt-1">No expiry configured</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if current_sub or not current_business_subs %}
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Account-Wide Plan Limits &amp; Usage</div>
+      <div class="card-body small">
+        <p class="mb-2"><strong>Businesses:</strong> {{ usage_summary.businesses_used }} / {{ usage_summary.limits.max_businesses }}</p>
+        <p class="mb-2"><strong>Active Questions per Business:</strong> up to {{ usage_summary.limits.max_questions_per_business }}</p>
+        <p class="mb-2"><strong>Monitoring Frequency:</strong> Minimum every {{ usage_summary.limits.min_frequency_days }} day(s)</p>
+        <p class="mb-2"><strong>Monthly AI Executions:</strong> {{ usage_summary.monthly_executions_used }} / {{ usage_summary.limits.max_monthly_executions }}</p>
+        <p class="mb-0"><strong>Allowed AI Platforms:</strong> {% if usage_summary.limits.allowed_platforms %}{{ usage_summary.limits.allowed_platforms|join:", "|upper }}{% else %}None{% endif %}</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Account-Wide Included Features</div>
+      <div class="card-body small">
+        <ul class="list-unstyled mb-2">
+          <li class="mb-1">{% if usage_summary.limits.historical_data_access %}<i class="bi bi-check-circle-fill text-success me-1"></i>{% else %}<i class="bi bi-x-circle text-secondary me-1"></i>{% endif %}Historical Analytics Access</li>
+          <li class="mb-1">{% if usage_summary.limits.competitor_analytics_enabled %}<i class="bi bi-check-circle-fill text-success me-1"></i>{% else %}<i class="bi bi-x-circle text-secondary me-1"></i>{% endif %}Competitor Analytics</li>
+          <li class="mb-1">{% if usage_summary.limits.monthly_pdf_reports %}<i class="bi bi-check-circle-fill text-success me-1"></i>{% else %}<i class="bi bi-x-circle text-secondary me-1"></i>{% endif %}Monthly PDF Reports</li>
+        </ul>
+        <p class="text-secondary mb-0">Subscriptions and manual payment updates are managed by your administrator. This view is read-only; contact support to renew, upgrade, or downgrade a plan.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if current_business_subs %}
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+    <span>Business-Specific Subscriptions ({{ current_business_subs|length }})</span>
+    <span class="small text-secondary fw-normal">Total businesses: {{ usage_summary.businesses_used }} &bull; Account executions this month: {{ account_monthly_usage }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Business</th>
+          <th>Plan</th>
+          <th>Status</th>
+          <th>Billing</th>
+          <th>Amount</th>
+          <th>Paid</th>
+          <th>Outstanding</th>
+          <th>Payment Status</th>
+          <th>Validity</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in current_business_subs %}
+        <tr>
+          <td class="fw-medium">{{ s.scope_label }}</td>
+          <td>{{ s.plan_name_snapshot }}</td>
+          <td><span class="badge {% if s.is_effectively_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if s.is_effectively_active %}Active{% else %}{{ s.get_status_display }}{% endif %}</span></td>
+          <td>{{ s.get_billing_cycle_display }}</td>
+          <td>{{ s.subscription_amount }}</td>
+          <td class="text-success">{{ s.confirmed_amount_paid }}</td>
+          <td class="{% if s.outstanding_amount > 0 %}text-danger fw-semibold{% else %}text-secondary{% endif %}">{{ s.outstanding_amount }}</td>
+          <td><span class="badge {% if s.payment_status == 'paid' %}text-bg-success{% elif s.payment_status == 'partially_paid' %}text-bg-warning{% elif s.payment_status == 'overdue' %}text-bg-danger{% else %}text-bg-secondary{% endif %}">{{ s.get_payment_status_display }}</span></td>
+          <td>{{ s.start_date|date:"d M Y" }} &ndash; {{ s.expiry_date|date:"d M Y" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if business_usages %}
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Effective Limits &amp; Usage by Business</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Business</th>
+          <th>Scope</th>
+          <th>Plan &amp; Status</th>
+          <th>Billing &amp; Payment</th>
+          <th>Outstanding</th>
+          <th>Questions</th>
+          <th>Monthly Executions</th>
+          <th>Frequency / Platforms</th>
+          <th>Features</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in business_usages %}
+        <tr>
+          <td class="fw-medium">{{ item.business.name }}</td>
+          <td>
+            {% if item.is_business_specific %}
+              <span class="badge text-bg-info">Business-Specific</span>
+            {% elif item.subscription %}
+              <span class="badge text-bg-light border text-dark">Account-Wide</span>
+            {% else %}
+              <span class="badge text-bg-secondary">Unassigned</span>
+            {% endif %}
+          </td>
+          <td>
+            <div>{{ item.limits.plan_name }}</div>
+            <div class="{% if item.limits.has_active_subscription %}text-success{% else %}text-danger{% endif %}">{{ item.limits.subscription_status|title }}</div>
+          </td>
+          <td>
+            {% if item.subscription %}
+              <div>{{ item.subscription.subscription_amount }} ({{ item.subscription.get_billing_cycle_display }})</div>
+              <div class="text-muted">{{ item.subscription.get_payment_status_display }}</div>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="{% if item.subscription and item.subscription.outstanding_amount > 0 %}text-danger fw-semibold{% else %}text-secondary{% endif %}">
+            {% if item.subscription %}{{ item.subscription.outstanding_amount }}{% else %}—{% endif %}
+          </td>
+          <td>{{ item.active_questions }} / {{ item.limits.max_questions_per_business }} <div class="text-muted">({{ item.total_questions }} saved)</div></td>
+          <td>{{ item.monthly_executions_used }} / {{ item.limits.max_monthly_executions }}</td>
+          <td>
+            <div>Every {{ item.limits.min_frequency_days }}d</div>
+            <div class="text-muted">{% if item.limits.allowed_platforms %}{{ item.limits.allowed_platforms|join:", "|upper }}{% else %}None{% endif %}</div>
+          </td>
+          <td>
+            <div>{% if item.limits.historical_data_access %}<i class="bi bi-check-circle-fill text-success me-1"></i>{% else %}<i class="bi bi-x-circle text-secondary me-1"></i>{% endif %}History</div>
+            <div>{% if item.limits.competitor_analytics_enabled %}<i class="bi bi-check-circle-fill text-success me-1"></i>{% else %}<i class="bi bi-x-circle text-secondary me-1"></i>{% endif %}Competitors</div>
+            <div>{% if item.limits.monthly_pdf_reports %}<i class="bi bi-check-circle-fill text-success me-1"></i>{% else %}<i class="bi bi-x-circle text-secondary me-1"></i>{% endif %}PDF Reports</div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Subscription History</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Plan</th><th>Scope</th><th>Period</th><th>Amount</th><th>Status</th><th>Payment</th></tr></thead>
+          <tbody>
+            {% for s in sub_history %}
+            <tr>
+              <td>{{ s.plan_name_snapshot }}{% if s.is_current %} <span class="badge text-bg-primary">Current</span>{% endif %}</td>
+              <td>{{ s.scope_label }}</td>
+              <td>{{ s.start_date|date:"d M Y" }} &ndash; {{ s.expiry_date|date:"d M Y" }}</td>
+              <td>{{ s.subscription_amount }}</td>
+              <td>{{ s.get_status_display }}</td>
+              <td>{{ s.get_payment_status_display }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-secondary py-3">No subscription history records yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Recorded Payments</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Date</th><th>Scope</th><th>Amount</th><th>Method</th><th>Status</th><th>Received</th></tr></thead>
+          <tbody>
+            {% for p in payments %}
+            <tr>
+              <td>{{ p.payment_date|date:"d M Y" }}</td>
+              <td>{{ p.subscription.scope_label }}</td>
+              <td>{{ p.amount }}</td>
+              <td>{{ p.get_payment_method_display }}</td>
+              <td>{{ p.get_status_display }}</td>
+              <td>{{ p.is_received|yesno:"Yes,No" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-secondary py-3">No payments recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

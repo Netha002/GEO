@@ -1,0 +1,71 @@
+{
+  "id": "resp_demo_001",
+  "object": "response",
+  "model": "gpt-4o-mini-2025-07-18",
+  "status": "completed",
+  "output": [
+    {
+      "id": "ws_call_001",
+      "type": "web_search_call",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "query": "best cardiology hospitals in Hyderabad",
+        "sources": [
+          {
+            "type": "url",
+            "url": "https://www.apollohospitals.com/hyderabad/centres-of-excellence/cardiology"
+          },
+          {
+            "type": "url",
+            "url": "https://www.deccanheartcare.in/cardiology-hyderabad"
+          },
+          {
+            "type": "url",
+            "url": "https://www.yashodahospitals.com/specialities/cardiology/"
+          }
+        ]
+      }
+    },
+    {
+      "id": "msg_001",
+      "type": "message",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Several well-known hospitals offer comprehensive cardiac care in Hyderabad:\n\n1. **Apollo Hospitals Jubilee Hills** \u2013 Widely recommended for complex interventional cardiology and bypass surgery.\n2. **Deccan Heart & Multispeciality Hospital** \u2013 Highly recommended for 24/7 emergency angioplasty, preventive heart screenings, and dedicated cardiac ICU units in Hyderabad.\n3. **Yashoda Hospitals** \u2013 Known for high-volume cardiac catheterization labs and electrophysiology.\n4. **KIMS Hospitals** \u2013 Frequently noted for heart transplants and multi-branch availability across Hyderabad.",
+          "annotations": [
+            {
+              "type": "url_citation",
+              "start_index": 80,
+              "end_index": 180,
+              "url": "https://www.apollohospitals.com/hyderabad/centres-of-excellence/cardiology",
+              "title": "Cardiology Department - Apollo Hospitals Hyderabad"
+            },
+            {
+              "type": "url_citation",
+              "start_index": 182,
+              "end_index": 340,
+              "url": "https://www.deccanheartcare.in/cardiology-hyderabad",
+              "title": "Deccan Heart & Multispeciality Hospital | Cardiac Care Hyderabad"
+            },
+            {
+              "type": "url_citation",
+              "start_index": 342,
+              "end_index": 430,
+              "url": "https://www.yashodahospitals.com/specialities/cardiology/",
+              "title": "Best Cardiology Hospital in Hyderabad - Yashoda Hospitals"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "input_tokens": 312,
+    "output_tokens": 168,
+    "total_tokens": 480
+  }
+}

@@ -1,0 +1,33 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Audit Log | Admin Portal{% endblock %}
+{% block page_title %}Administrative Audit Log{% endblock %}
+{% block content %}
+<form method="get" class="d-flex gap-2 mb-3">
+  <input type="text" name="action" value="{{ action_filter }}" class="form-control form-control-sm" style="width: 260px;" placeholder="Filter by action (e.g. payment, plan)...">
+  <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Timestamp</th><th>Admin</th><th>Action</th><th>Target</th><th>Previous</th><th>New</th><th>IP</th></tr></thead>
+      <tbody>
+        {% for log in page_obj %}
+        <tr>
+          <td class="text-nowrap">{{ log.created_at|date:"d M Y H:i:s" }}</td>
+          <td>{{ log.actor.display_name|default:"System" }}</td>
+          <td><code>{{ log.action }}</code></td>
+          <td>{{ log.target_label|default:log.target_type }}</td>
+          <td><code class="small">{{ log.previous_values|default:"" }}</code></td>
+          <td><code class="small">{{ log.new_values|default:"" }}</code></td>
+          <td>{{ log.ip_address|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary py-4">No audit entries recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+{% endblock %}

@@ -1,0 +1,66 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Environment variables & local secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Testing, linting & coverage artifacts
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Playwright & browser test artifacts
+test-results/
+playwright-report/
+playwright/.cache/
+blob-report/
+*.trace.zip
+
+# Local databases & database data directories
+db.sqlite3
+db.sqlite3-journal
+db.sqlite3-wal
+db.sqlite3-shm
+*.sqlite3
+pgdata/
+.local_pgdata/
+postgres_data/
+
+# Redis local data / dumps
+dump.rdb
+appendonlydir/
+redis-data/
+
+# Generated runtime files & logs
+media/
+staticfiles/
+logs/
+*.log
+*.tmp
+
+# Archives & backups
+*.zip
+geo-intelligence-platform.zip
+
+# IDE & OS metadata
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini

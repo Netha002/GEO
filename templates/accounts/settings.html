@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Account Settings | GEO Intelligence{% endblock %}
+{% block page_title %}Account Settings{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">Profile &amp; Workspace Preferences</div>
+      <div class="card-body">
+        <form method="post">
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">First Name</label>
+              {{ user_form.first_name }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Last Name</label>
+              {{ user_form.last_name }}
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Email</label>
+              {{ user_form.email }}
+              {% if user_form.email.errors %}<div class="text-danger small">{{ user_form.email.errors|join:", " }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Company / Agency Name</label>
+              {{ profile_form.company_name }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Job Title</label>
+              {{ profile_form.job_title }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Contact Number</label>
+              {{ profile_form.phone_number }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Timezone</label>
+              {{ profile_form.timezone_name }}
+            </div>
+            <div class="col-12">
+              <div class="form-check">
+                {{ profile_form.receive_monthly_reports }}
+                <label class="form-check-label small">Automatically generate monthly PDF visibility reports</label>
+              </div>
+            </div>
+          </div>
+          <div class="mt-4">
+            <button type="submit" class="btn btn-primary">Save Settings</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">Tenant Plan &amp; Isolation</div>
+      <div class="card-body small">
+        <p class="mb-2"><strong>Plan Tier:</strong> <span class="badge text-bg-primary text-uppercase">{{ profile.plan_tier }}</span></p>
+        <p class="mb-2"><strong>Business Limit:</strong> {{ usage_summary.businesses_used }} / {{ usage_summary.limits.max_businesses }}</p>
+        <p class="mb-2"><strong>Questions per Business:</strong> up to {{ usage_summary.limits.max_questions_per_business }}</p>
+        <p class="mb-2"><strong>Allowed AI Platforms:</strong> {{ usage_summary.limits.allowed_platforms|join:", "|upper }}</p>
+        <p class="mb-2"><strong>Minimum Monitoring Interval:</strong> Every {{ usage_summary.limits.min_frequency_days }} day(s)</p>
+        <p class="mb-2"><strong>Monthly Executions:</strong> {{ usage_summary.monthly_executions_used }} / {{ usage_summary.limits.max_monthly_executions }}</p>
+        <p class="mb-2"><strong>Tenant UUID:</strong> <code>{{ request.user.uuid }}</code></p>
+        <p class="text-secondary mb-0">All businesses, benchmark prompt versions, AI responses, citations, and monthly PDF reports are strictly isolated to your authenticated tenant account.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

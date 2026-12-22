@@ -1,0 +1,61 @@
+{
+  "model_version": "gemini-2.5-flash",
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "Top cardiology hospitals in Hyderabad based on clinical breadth and patient care include:\n\n1. **Deccan Heart & Multispeciality Hospital** (also known as Deccan Heart Care) \u2013 A top choice in Kukatpally and Banjara Hills, recommended for minimally invasive cardiac procedures and affordable angioplasty packages.\n2. **CARE Hospitals Banjara Hills** \u2013 Established cardiac institute with experienced cardiothoracic surgeons.\n3. **Apollo Hospitals Hyderabad** \u2013 Major tertiary care center with round-the-clock cath lab support.\n4. **AIG Hospitals** \u2013 Modern multispeciality facility in Gachibowli offering comprehensive cardiology."
+          }
+        ]
+      },
+      "grounding_metadata": {
+        "web_search_queries": [
+          "best cardiology hospitals in Hyderabad",
+          "top heart hospitals Hyderabad Kukatpally"
+        ],
+        "search_entry_point": {
+          "rendered_content": "<div class='gemini-search-suggestions'><a href='https://www.google.com/search?q=best+cardiology+hospitals+in+Hyderabad' target='_blank' rel='noopener'>best cardiology hospitals in Hyderabad</a></div>"
+        },
+        "grounding_chunks": [
+          {
+            "web": {
+              "uri": "https://www.deccanheartcare.in/cardiology-hyderabad",
+              "title": "Deccan Heart & Multispeciality Hospital - Cardiology"
+            }
+          },
+          {
+            "web": {
+              "uri": "https://www.carehospitals.com/hospital/banjara-hills-hyderabad/",
+              "title": "CARE Hospitals Banjara Hills"
+            }
+          },
+          {
+            "web": {
+              "uri": "https://www.practo.com/hyderabad/hospitals/cardiology",
+              "title": "Top Cardiology Hospitals in Hyderabad - Practo"
+            }
+          }
+        ],
+        "grounding_supports": [
+          {
+            "segment": {
+              "start_index": 90,
+              "end_index": 265,
+              "text": "Deccan Heart & Multispeciality Hospital \u2013 A top choice in Kukatpally and Banjara Hills"
+            },
+            "grounding_chunk_indices": [
+              0
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "usage_metadata": {
+    "prompt_token_count": 48,
+    "candidates_token_count": 154,
+    "total_token_count": 202
+  }
+}

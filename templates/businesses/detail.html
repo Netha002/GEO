@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ business.name }} | GEO Intelligence{% endblock %}
+{% block page_title %}{{ business.name }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <span class="badge text-bg-light border">{{ business.category }}</span>
+    <span class="small text-secondary ms-2"><i class="bi bi-geo-alt"></i> {{ business.location_label }}</span>
+    <span class="small text-secondary ms-2"><i class="bi bi-globe"></i> <code>{{ business.normalized_domain }}</code></span>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'prompts:list' business.id %}" class="btn btn-primary btn-sm"><i class="bi bi-chat-square-text me-1"></i>Manage Questions</a>
+    <a href="{% url 'businesses:competitors' business.id %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-people me-1"></i>Competitors ({{ competitors|length }})</a>
+    <a href="{% url 'businesses:edit' business.id %}" class="btn btn-outline-secondary btn-sm">Edit Profile</a>
+    <form method="post" action="{% url 'businesses:delete' business.id %}" data-confirm="Delete {{ business.name }} and all associated monitoring history?">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+    </form>
+  </div>
+</div>
+
+{% if business.description %}
+<div class="card mb-4">
+  <div class="card-body small text-secondary">{{ business.description }}</div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <!-- Services -->
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Services &amp; Specialities ({{ services|length }})</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'businesses:service_add' business.id %}" class="row g-2 mb-3">
+          {% csrf_token %}
+          <div class="col-8">{{ service_form.name }}</div>
+          <div class="col-4"><button class="btn btn-primary btn-sm w-100" type="submit">Add Service</button></div>
+        </form>
+        {% if services %}
+        <ul class="list-group list-group-flush">
+          {% for svc in services %}
+          <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+            <span>{{ svc.name }}</span>
+            <form method="post" action="{% url 'businesses:service_delete' business.id svc.id %}">
+              {% csrf_token %}
+              <button class="btn btn-link text-danger btn-sm p-0" type="submit"><i class="bi bi-trash"></i></button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-secondary small mb-0">No services added yet. Services improve generated GEO questions.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Brand Aliases -->
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Brand Aliases &amp; Variations ({{ aliases|length }})</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'businesses:alias_add' business.id %}" class="row g-2 mb-3">
+          {% csrf_token %}
+          <div class="col-8">{{ alias_form.alias_name }}</div>
+          <div class="col-4"><button class="btn btn-primary btn-sm w-100" type="submit">Add Alias</button></div>
+        </form>
+        {% if aliases %}
+        <div class="d-flex flex-wrap gap-2">
+          {% for al in aliases %}
+          <span class="badge text-bg-light border d-inline-flex align-items-center gap-2 py-2 px-3">
+            {{ al.alias_name }}
+            <form method="post" action="{% url 'businesses:alias_delete' business.id al.id %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn-close" style="font-size: 0.6rem;"></button>
+            </form>
+          </span>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">Add abbreviations or alternate names so deterministic brand detection captures every mention.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

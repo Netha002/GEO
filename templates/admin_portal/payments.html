@@ -1,0 +1,54 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Manual Payments | Admin Portal{% endblock %}
+{% block page_title %}Manual Payment Management{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="kpi-card"><div class="small text-secondary">Collected Revenue (Filtered, Received Only)</div><div class="kpi-value text-success mt-1">{{ collected_total }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card"><div class="small text-secondary">Total Outstanding Balances</div><div class="kpi-value text-danger mt-1">{{ outstanding_total }}</div></div></div>
+  <div class="col-md-4 d-flex align-items-center justify-content-end"><a href="{% url 'admin_portal:payment_record' %}" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i>Record Manual Payment</a></div>
+</div>
+
+<form method="get" class="d-flex flex-wrap gap-2 mb-3">
+  <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" style="width: 210px;" placeholder="Customer, plan, reference...">
+  <select name="status" class="form-select form-select-sm" style="width: 150px;">
+    <option value="">All Status</option>
+    {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+  </select>
+  <select name="method" class="form-select form-select-sm" style="width: 150px;">
+    <option value="">All Methods</option>
+    {% for val, lbl in method_choices %}<option value="{{ val }}" {% if method_filter == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+  </select>
+  <input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm" style="width: 150px;">
+  <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm" style="width: 150px;">
+  <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr><th>Date</th><th>Customer</th><th>Plan</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th><th>Received</th><th>Recorded By</th><th class="text-end">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for p in page_obj %}
+        <tr>
+          <td>{{ p.payment_date|date:"d M Y" }}</td>
+          <td><a href="{% url 'admin_portal:customer_detail' p.customer_id %}">{{ p.customer.display_name }}</a></td>
+          <td><a href="{% url 'admin_portal:subscription_detail' p.subscription_id %}">{{ p.subscription.plan_name_snapshot }}</a></td>
+          <td class="fw-semibold">{{ p.amount }}</td>
+          <td>{{ p.get_payment_method_display }}</td>
+          <td>{{ p.reference_number|default:"—" }}</td>
+          <td><span class="badge {% if p.status == 'paid' %}text-bg-success{% elif p.status == 'partially_paid' %}text-bg-warning{% elif p.status == 'overdue' %}text-bg-danger{% else %}text-bg-secondary{% endif %}">{{ p.get_status_display }}</span></td>
+          <td>{{ p.is_received|yesno:"Yes,No" }}</td>
+          <td>{{ p.recorded_by.display_name|default:"—" }}</td>
+          <td class="text-end"><a href="{% url 'admin_portal:payment_update' p.id %}" class="btn btn-outline-primary btn-sm">Manage</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10" class="text-center text-secondary py-4">No manual payments recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+{% endblock %}

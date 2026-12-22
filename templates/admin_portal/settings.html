@@ -1,0 +1,21 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Admin Settings | Admin Portal{% endblock %}
+{% block page_title %}Admin Profile &amp; Settings{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 640px;">
+  <div class="card-body">
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <p class="small text-secondary mb-3">Application Role: <span class="badge text-bg-primary">ADMIN</span></p>
+      <button type="submit" class="btn btn-primary">Save Settings</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

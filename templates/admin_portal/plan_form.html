@@ -1,0 +1,36 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}{% if is_edit %}Edit Plan{% else %}Create Plan{% endif %} | Admin Portal{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Plan &mdash; {{ plan.name }}{% else %}Create Subscription Plan{% endif %}{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 760px;">
+  <div class="card-body">
+    <form method="post">
+      {% csrf_token %}
+      <div class="row g-3">
+        {% for field in form %}
+        <div class="{% if field.name in 'description,allowed_platforms' %}col-12{% else %}col-md-6{% endif %}">
+          {% if field.name == 'allowed_platforms' %}
+            <label class="form-label small fw-semibold d-block">{{ field.label }}</label>
+            <div class="d-flex gap-3">{{ field }}</div>
+          {% elif field.field.widget.input_type == 'checkbox' %}
+            <div class="form-check mt-2">
+              {{ field }}
+              <label class="form-check-label small">{{ field.label }}</label>
+            </div>
+          {% else %}
+            <label class="form-label small fw-semibold">{{ field.label }}</label>
+            {{ field }}
+          {% endif %}
+          {% if field.help_text %}<div class="form-text small">{{ field.help_text }}</div>{% endif %}
+          {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Save Plan</button>
+        <a href="{% url 'admin_portal:plans' %}" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

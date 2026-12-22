@@ -1,0 +1,37 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Assign Subscription | Admin Portal{% endblock %}
+{% block page_title %}Manual Subscription Assignment{% endblock %}
+{% block content %}
+<div class="alert alert-light border small mb-3" style="max-width: 780px;">
+  Manual assignment only (no online payment gateway). Enter the agreed subscription amount and, if a payment has already been received, record the actual received amount separately below.
+</div>
+<div class="card" style="max-width: 780px;">
+  <div class="card-body">
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger small">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="row g-3">
+        {% for field in form %}
+        <div class="{% if field.name in 'admin_remarks,initial_payment_received' %}col-12{% else %}col-md-6{% endif %}">
+          {% if field.field.widget.input_type == 'checkbox' %}
+            <div class="form-check">
+              {{ field }}
+              <label class="form-check-label small">{{ field.label }}</label>
+            </div>
+          {% else %}
+            <label class="form-label small fw-semibold">{{ field.label }}</label>
+            {{ field }}
+          {% endif %}
+          {% if field.help_text %}<div class="form-text small">{{ field.help_text }}</div>{% endif %}
+          {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Assign Subscription</button>
+        <a href="{% url 'admin_portal:subscriptions' %}" class="btn btn-outline-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

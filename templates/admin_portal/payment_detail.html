@@ -1,0 +1,61 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Payment #{{ payment.id }} | Admin Portal{% endblock %}
+{% block page_title %}Payment #{{ payment.id }} &mdash; {{ payment.customer.display_name }}{% endblock %}
+{% block content %}
+<div class="mb-3"><a href="{% url 'admin_portal:payments' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to Payments</a></div>
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold">Payment Summary</div>
+      <div class="card-body small">
+        <p class="mb-1"><strong>Customer:</strong> {{ payment.customer.display_name }} ({{ payment.customer.email }})</p>
+        <p class="mb-1"><strong>Subscription:</strong> <a href="{% url 'admin_portal:subscription_detail' payment.subscription_id %}">#{{ payment.subscription_id }} &mdash; {{ payment.subscription.plan_name_snapshot }}</a></p>
+        <p class="mb-1"><strong>Amount:</strong> {{ payment.amount }}</p>
+        <p class="mb-1"><strong>Payment Date:</strong> {{ payment.payment_date|date:"d M Y" }}</p>
+        <p class="mb-1"><strong>Method:</strong> {{ payment.get_payment_method_display }}</p>
+        <p class="mb-1"><strong>Current Status:</strong> {{ payment.get_status_display }}</p>
+        <p class="mb-0"><strong>Marked Received:</strong> {{ payment.is_received|yesno:"Yes,No" }}</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">Update Payment Status</div>
+      <div class="card-body">
+        <form method="post">
+          {% csrf_token %}
+          {% for field in form %}
+          <div class="mb-3">
+            {% if field.field.widget.input_type == 'checkbox' %}
+              <div class="form-check">{{ field }}<label class="form-check-label small">{{ field.label }}</label></div>
+            {% else %}
+              <label class="form-label small fw-semibold">{{ field.label }}</label>{{ field }}
+            {% endif %}
+          </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary btn-sm">Update Payment</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">Payment Status Audit History</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Timestamp</th><th>Status Change</th><th>Received</th><th>Changed By</th><th>Remarks</th></tr></thead>
+          <tbody>
+            {% for h in history %}
+            <tr>
+              <td>{{ h.changed_at|date:"d M Y H:i" }}</td>
+              <td>{{ h.previous_status|default:"—" }} &rarr; {{ h.new_status }}</td>
+              <td>{{ h.previous_is_received|default:"—" }} &rarr; {{ h.new_is_received|yesno:"Yes,No" }}</td>
+              <td>{{ h.changed_by.display_name|default:"System" }}</td>
+              <td>{{ h.remarks }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

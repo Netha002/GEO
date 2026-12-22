@@ -1,0 +1,63 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Run #{{ run.id }} Oversight | Admin Portal{% endblock %}
+{% block page_title %}Monitoring Run #{{ run.id }} &mdash; {{ run.business.name }}{% endblock %}
+{% block content %}
+<div class="mb-3"><a href="{% url 'admin_portal:monitoring' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to Monitoring Oversight</a></div>
+<div class="card mb-4">
+  <div class="card-body small row g-2">
+    <div class="col-md-3"><strong>Customer:</strong> {{ run.business.owner.email }}</div>
+    <div class="col-md-3"><strong>Status:</strong> {{ run.get_status_display }}</div>
+    <div class="col-md-3"><strong>Started:</strong> {{ run.started_at|date:"d M Y H:i" }}</div>
+    <div class="col-md-3"><strong>Completed:</strong> {{ run.completed_at|date:"d M Y H:i"|default:"In Progress" }}</div>
+    {% if run.notes %}<div class="col-12"><strong>Notes:</strong> {{ run.notes }}</div>{% endif %}
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Provider Executions &amp; Errors (Read-Only)</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>ID</th><th>Platform</th><th>Model</th><th>Status</th><th>Attempts</th><th>Search</th><th>Latency</th><th>Error</th></tr></thead>
+      <tbody>
+        {% for ex in executions %}
+        <tr>
+          <td>#{{ ex.id }}</td>
+          <td>{{ ex.platform|upper }}</td>
+          <td><code>{{ ex.model_identifier|default:"—" }}</code></td>
+          <td><span class="badge {% if ex.status == 'success' %}text-bg-success{% elif ex.status == 'pending' or ex.status == 'running' %}text-bg-primary{% else %}text-bg-danger{% endif %}">{{ ex.get_status_display }}</span></td>
+          <td>{{ ex.attempt_count }}</td>
+          <td>{{ ex.search_executed|yesno:"Yes,No" }}</td>
+          <td>{{ ex.latency_ms }} ms</td>
+          <td class="text-danger" style="max-width: 300px;">{{ ex.error_message|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white fw-semibold">API Usage Logs (No Credentials Exposed)</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Time</th><th>Platform</th><th>Attempt</th><th>Status</th><th>Tokens</th><th>Search Calls</th><th>Latency</th><th>Error Summary</th></tr></thead>
+      <tbody>
+        {% for u in usage_logs %}
+        <tr>
+          <td>{{ u.logged_at|date:"d M H:i:s" }}</td>
+          <td>{{ u.platform|upper }}</td>
+          <td>#{{ u.attempt_number }}</td>
+          <td>{{ u.status }}</td>
+          <td>{{ u.total_tokens|default:"—" }}</td>
+          <td>{{ u.search_calls }}</td>
+          <td>{{ u.latency_ms }} ms</td>
+          <td>{{ u.error_summary|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-secondary py-3">No usage logs recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

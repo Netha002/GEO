@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load geo_extras %}
+{% block title %}Run #{{ run.id }} | {{ business.name }}{% endblock %}
+{% block page_title %}Monitoring Run #{{ run.id }} &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+<div class="mb-3 d-flex justify-content-between">
+  <a href="{% url 'monitoring:history' business.id %}" class="btn btn-outline-secondary btn-sm">&larr; Back to History</a>
+  <a href="{% url 'dashboard:overview' %}?run={{ run.id }}" class="btn btn-primary btn-sm">Open in Dashboard</a>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body">
+    {% include "monitoring/run_progress_partial.html" %}
+    <div class="row g-3 mt-2 small text-secondary">
+      <div class="col-md-3">Trigger: <strong class="text-dark">{{ run.get_trigger_type_display }}</strong></div>
+      <div class="col-md-3">Benchmark Version: <strong class="text-dark">{% if run.prompt_set_version %}v{{ run.prompt_set_version.version_number }}{% else %}—{% endif %}</strong></div>
+      <div class="col-md-3">Started: <strong class="text-dark">{{ run.started_at|date:"d M Y H:i" }}</strong></div>
+      <div class="col-md-3">Completed: <strong class="text-dark">{{ run.completed_at|date:"d M Y H:i"|default:"In Progress" }}</strong></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white fw-semibold">Individual Provider Executions ({{ executions|length }})</div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr><th>Question</th><th>Platform</th><th>Model</th><th>Search</th><th>Status</th><th>Latency</th><th class="text-end">Answer</th></tr>
+      </thead>
+      <tbody>
+        {% for ex in executions %}
+        <tr>
+          <td class="fw-medium">{{ ex.prompt_text_snapshot }}</td>
+          <td><span class="badge {% if ex.platform == 'openai' %}badge-openai{% else %}badge-gemini{% endif %} text-uppercase">{{ ex.platform }}</span></td>
+          <td><code>{{ ex.model_identifier|default:"—" }}</code></td>
+          <td>{{ ex.search_executed|yesno:"Yes,No" }}</td>
+          <td><span class="badge {% if ex.status == 'success' %}text-bg-success{% elif ex.status == 'pending' or ex.status == 'running' %}text-bg-primary{% else %}text-bg-danger{% endif %}">{{ ex.get_status_display }}</span></td>
+          <td>{{ ex.latency_ms }} ms</td>
+          <td class="text-end">
+            {% if ex.prompt_id %}
+              <a href="{% url 'dashboard:question_detail' business.id run.id ex.prompt_id %}" class="btn btn-outline-primary btn-sm">Inspect</a>
+            {% else %}
+              <a href="{% url 'dashboard:question_detail' business.id run.id ex.id %}" class="btn btn-outline-primary btn-sm">Inspect</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

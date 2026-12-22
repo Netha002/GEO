@@ -1,0 +1,53 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Subscriptions | Admin Portal{% endblock %}
+{% block page_title %}Subscription Management{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <form method="get" class="d-flex flex-wrap gap-2">
+    <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" style="width: 220px;" placeholder="Customer, plan, reference...">
+    <select name="plan" class="form-select form-select-sm" style="width: 140px;">
+      <option value="">All Plans</option>
+      {% for p in plans %}<option value="{{ p.code }}" {% if plan_filter == p.code %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select>
+    <select name="status" class="form-select form-select-sm" style="width: 140px;">
+      <option value="">All Status</option>
+      {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+    </select>
+    <select name="payment_status" class="form-select form-select-sm" style="width: 155px;">
+      <option value="">All Payments</option>
+      {% for val, lbl in payment_choices %}<option value="{{ val }}" {% if payment_filter == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+  </form>
+  <a href="{% url 'admin_portal:subscription_assign' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Assign Subscription</a>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr><th>Customer</th><th>Plan</th><th>Cycle</th><th>Amount</th><th>Paid</th><th>Outstanding</th><th>Period</th><th>Status</th><th>Payment</th><th class="text-end">Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for s in page_obj %}
+        <tr>
+          <td><a href="{% url 'admin_portal:customer_detail' s.customer_id %}">{{ s.customer.display_name }}</a><div class="text-secondary">{{ s.customer.email }}</div></td>
+          <td>{{ s.plan_name_snapshot }}{% if s.is_current %} <span class="badge text-bg-primary">Current</span>{% endif %}{% if s.is_business_scoped %}<div class="text-muted">{{ s.scope_label }}</div>{% endif %}</td>
+          <td>{{ s.get_billing_cycle_display }}</td>
+          <td>{{ s.subscription_amount }}</td>
+          <td class="text-success">{{ s.confirmed_amount_paid }}</td>
+          <td class="{% if s.outstanding_amount > 0 %}text-danger fw-semibold{% else %}text-secondary{% endif %}">{{ s.outstanding_amount }}</td>
+          <td>{{ s.start_date|date:"d M Y" }} &ndash; {{ s.expiry_date|date:"d M Y" }}</td>
+          <td><span class="badge {% if s.status == 'active' %}text-bg-success{% elif s.status == 'expired' %}text-bg-danger{% else %}text-bg-secondary{% endif %}">{{ s.get_status_display }}</span></td>
+          <td><span class="badge {% if s.payment_status == 'paid' %}text-bg-success{% elif s.payment_status == 'partially_paid' %}text-bg-warning{% elif s.payment_status == 'overdue' %}text-bg-danger{% else %}text-bg-secondary{% endif %}">{{ s.get_payment_status_display }}</span></td>
+          <td class="text-end"><a href="{% url 'admin_portal:subscription_detail' s.id %}" class="btn btn-outline-primary btn-sm">Manage</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10" class="text-center text-secondary py-4">No subscriptions found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+{% endblock %}

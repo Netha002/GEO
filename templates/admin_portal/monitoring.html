@@ -1,0 +1,73 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Monitoring Oversight | Admin Portal{% endblock %}
+{% block page_title %}Monitoring Oversight (Read-Only){% endblock %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">OpenAI Succeeded / Failed</div><div class="kpi-value mt-1"><span class="text-success">{{ exec_summary.openai_success }}</span> / <span class="text-danger">{{ exec_summary.openai_failed }}</span></div><div class="small text-muted">{{ exec_summary.openai_tokens }} tokens</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Gemini Succeeded / Failed</div><div class="kpi-value mt-1"><span class="text-success">{{ exec_summary.gemini_success }}</span> / <span class="text-danger">{{ exec_summary.gemini_failed }}</span></div><div class="small text-muted">{{ exec_summary.gemini_tokens }} tokens</div></div></div>
+</div>
+
+<form method="get" class="d-flex flex-wrap gap-2 mb-3">
+  <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" style="width: 240px;" placeholder="Business or customer email...">
+  <select name="status" class="form-select form-select-sm" style="width: 170px;">
+    <option value="">All Run Statuses</option>
+    {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+  </select>
+  <select name="platform" class="form-select form-select-sm" style="width: 140px;">
+    <option value="">All Platforms</option>
+    <option value="openai" {% if platform_filter == 'openai' %}selected{% endif %}>OpenAI</option>
+    <option value="gemini" {% if platform_filter == 'gemini' %}selected{% endif %}>Gemini</option>
+  </select>
+  <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+</form>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Monitoring Runs Across All Customers</div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light"><tr><th>Run #</th><th>Business</th><th>Customer</th><th>Trigger</th><th>Status</th><th>OK / Failed / Planned</th><th>Started</th><th class="text-end">Inspect</th></tr></thead>
+      <tbody>
+        {% for r in page_obj %}
+        <tr>
+          <td class="fw-semibold">#{{ r.id }}</td>
+          <td>{{ r.business.name }}</td>
+          <td>{{ r.business.owner.email }}</td>
+          <td>{{ r.get_trigger_type_display }}</td>
+          <td><span class="badge {% if r.status == 'completed' %}text-bg-success{% elif r.status == 'failed' %}text-bg-danger{% elif r.status == 'partial' %}text-bg-warning{% else %}text-bg-primary{% endif %}">{{ r.get_status_display }}</span></td>
+          <td>{{ r.completed_executions }} / {{ r.failed_executions }} / {{ r.planned_executions }}</td>
+          <td>{{ r.started_at|date:"d M Y H:i" }}</td>
+          <td class="text-end"><a href="{% url 'admin_portal:monitoring_run_detail' r.id %}" class="btn btn-outline-primary btn-sm">Inspect</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-secondary py-4">No monitoring runs found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+
+<div class="card mt-4">
+  <div class="card-header bg-white fw-semibold">Customer Monitoring Schedules</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Business</th><th>Customer</th><th>Enabled</th><th>Frequency</th><th>Platforms</th><th>Last Run</th><th>Next Run</th></tr></thead>
+      <tbody>
+        {% for s in schedules %}
+        <tr>
+          <td>{{ s.business.name }}</td>
+          <td>{{ s.business.owner.email }}</td>
+          <td>{{ s.is_enabled|yesno:"Yes,Paused" }}</td>
+          <td>Every {{ s.frequency_days }}d</td>
+          <td>{{ s.enabled_platforms|join:", "|upper }}</td>
+          <td>{{ s.last_run_at|date:"d M Y H:i"|default:"—" }}</td>
+          <td>{{ s.next_run_at|date:"d M Y H:i"|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary py-3">No monitoring schedules configured.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
