@@ -1,5 +1,6 @@
 from django.contrib import admin
 from apps.monitoring.models import (
+    AIProviderSetting,
     AIResponse,
     APIUsageLog,
     BrandMention,
@@ -48,3 +49,16 @@ class WeeklyMetricAdmin(admin.ModelAdmin):
 class APIUsageLogAdmin(admin.ModelAdmin):
     list_display = ("business", "platform", "model_identifier", "status", "total_tokens", "search_calls", "is_mock", "logged_at")
     list_filter = ("platform", "status", "is_mock")
+
+
+@admin.register(AIProviderSetting)
+class AIProviderSettingAdmin(admin.ModelAdmin):
+    list_display = ("provider", "is_enabled", "updated_by", "updated_at")
+    list_filter = ("is_enabled",)
+    readonly_fields = ("provider", "updated_by", "updated_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

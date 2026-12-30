@@ -11,8 +11,14 @@ class GeoPromptForm(forms.ModelForm):
             "question_text": forms.Textarea(attrs={"rows": 2, "placeholder": "e.g. Which are the best cardiology hospitals in Hyderabad?"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, business=None, **kwargs):
         super().__init__(*args, **kwargs)
+        if business is not None:
+            cat = (business.category or "service provider").strip().lower()
+            loc = (business.city or business.state or business.country or "your area").strip()
+            self.fields["question_text"].widget.attrs["placeholder"] = (
+                f"e.g. Which are the best {cat} options in {loc}?"
+            )
         for name, field in self.fields.items():
             if isinstance(field.widget, forms.CheckboxInput):
                 field.widget.attrs.setdefault("class", "form-check-input")
@@ -25,8 +31,8 @@ class GenerateQuestionsForm(forms.Form):
     MODE_AI = "ai_assisted"
     mode = forms.ChoiceField(
         choices=[
-            (MODE_TEMPLATE, "Template-Based (Instant, Deterministic)"),
-            (MODE_AI, "AI-Assisted (Uses OpenAI when live, falls back to templates)"),
+            (MODE_TEMPLATE, "Quick Templates (Recommended)"),
+            (MODE_AI, "AI-Assisted (Custom Phrasing)"),
         ],
         initial=MODE_TEMPLATE,
         widget=forms.Select(attrs={"class": "form-select"}),

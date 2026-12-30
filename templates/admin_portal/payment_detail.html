@@ -22,6 +22,9 @@
       <div class="card-body">
         <form method="post">
           {% csrf_token %}
+          {% if form.non_field_errors %}
+            <div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>
+          {% endif %}
           {% for field in form %}
           <div class="mb-3">
             {% if field.field.widget.input_type == 'checkbox' %}
@@ -29,6 +32,7 @@
             {% else %}
               <label class="form-label small fw-semibold">{{ field.label }}</label>{{ field }}
             {% endif %}
+            {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
           </div>
           {% endfor %}
           <button type="submit" class="btn btn-primary btn-sm">Update Payment</button>
@@ -47,7 +51,7 @@
             <tr>
               <td>{{ h.changed_at|date:"d M Y H:i" }}</td>
               <td>{{ h.previous_status|default:"—" }} &rarr; {{ h.new_status }}</td>
-              <td>{{ h.previous_is_received|default:"—" }} &rarr; {{ h.new_is_received|yesno:"Yes,No" }}</td>
+              <td>{{ h.previous_is_received|yesno:"Yes,No,—" }} &rarr; {{ h.new_is_received|yesno:"Yes,No" }}</td>
               <td>{{ h.changed_by.display_name|default:"System" }}</td>
               <td>{{ h.remarks }}</td>
             </tr>

@@ -7,7 +7,10 @@ SECRET_PATTERNS = [
     re.compile(r"(AIza[0-9A-Za-z_-]{20,})"),
     re.compile(r"(Bearer\s+[A-Za-z0-9._-]{12,})", re.IGNORECASE),
     re.compile(r"(://[^:/\s@]*:)([^@\s]+)(@)"),
-    re.compile(r"""((?:api[_-]?key|secret|token|password)\s*[=:]\s*['"]?)([^'"\s,&]+)""", re.IGNORECASE),
+    re.compile(r"""((?:api[_-]?key|client[_-]?secret|refresh[_-]?token|access[_-]?token|secret|token|password)\s*[=:]\s*['"]?)([^'"\s,&]+)""", re.IGNORECASE),
+    re.compile(r"(1//[0-9A-Za-z_-]{20,})"),
+    re.compile(r"(ya29\.[0-9A-Za-z_.-]{20,})"),
+    re.compile(r"(GOCSPX-[0-9A-Za-z_-]{16,})"),
 ]
 
 

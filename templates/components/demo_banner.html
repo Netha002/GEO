@@ -1,9 +1,9 @@
 {% if ai_provider_mode == "mock" or selected_business.is_demo_data %}
 <div class="alert alert-warning py-2 px-3 mb-3 d-flex align-items-center justify-content-between small">
   <div>
-    <strong>Development / Demonstration Mode:</strong>
+    <strong>Demo / Preview Mode:</strong>
     {% if ai_provider_mode == "mock" %}
-      AI Provider Mode is set to <code>mock</code> (fixture-based simulated responses; no API credits consumed). Set <code>AI_PROVIDER_MODE=live</code> with valid keys in <code>.env</code> for live OpenAI &amp; Gemini execution.
+      Simulated sample responses are enabled for preview and testing. No live AI provider calls are being made.
     {% else %}
       This business contains clearly labeled sample demonstration monitoring data.
     {% endif %}

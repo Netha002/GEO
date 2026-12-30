@@ -1,0 +1,148 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}AI Answer Credits | Admin Portal{% endblock %}
+{% block page_title %}AI Answer Credit Management &mdash; {{ month_label }}{% endblock %}
+{% block content %}
+{% include "admin_portal/_subtabs_ai.html" %}
+{% include "admin_portal/ai_credits_nav.html" %}
+
+<div class="alert alert-info small py-2 mb-3">
+  <strong>Separate Accounting Dimension:</strong> AI Answer Credits govern customer-facing monitoring consumption and remain strictly separate from internal platform OpenAI/Gemini USD costs in <a href="{% url 'admin_portal:ai_usage' %}">AI Usage &amp; Costs</a>. Manual top-ups only (no online payment gateway).
+</div>
+
+{% if placeholder_rates_count %}
+<div class="alert alert-warning small py-2 mb-3">
+  <i class="bi bi-exclamation-triangle me-1"></i>
+  <strong>{{ placeholder_rates_count }} illustrative placeholder credit rate{{ placeholder_rates_count|pluralize }}</strong> are active (<strong>blocked in live mode</strong>). Review and configure commercial rates under <a href="{% url 'admin_portal:ai_credits_rates' %}">Provider Credit Rates</a> before launching to customers.
+</div>
+{% endif %}
+{% if subs_missing_balance %}
+<div class="alert alert-secondary small py-2 mb-3">
+  <i class="bi bi-clock me-1"></i>
+  <strong>{{ subs_missing_balance }} active subscription{{ subs_missing_balance|pluralize }}</strong> awaiting initial period balance grant via scheduled reconciliation (no GET-time database writes are performed).
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4 col-xl-2">
+    <div class="card h-100"><div class="card-body py-3">
+      <div class="text-secondary small">Granted (Month)</div>
+      <div class="fs-4 fw-bold text-primary">{{ granted_month }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4 col-xl-2">
+    <div class="card h-100"><div class="card-body py-3">
+      <div class="text-secondary small">Consumed (Month)</div>
+      <div class="fs-4 fw-bold text-dark">{{ consumed_month }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4 col-xl-2">
+    <div class="card h-100"><div class="card-body py-3">
+      <div class="text-secondary small">Reserved (Active)</div>
+      <div class="fs-4 fw-bold text-warning">{{ reserved_now }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4 col-xl-2">
+    <div class="card h-100"><div class="card-body py-3">
+      <div class="text-secondary small">Released (Month)</div>
+      <div class="fs-4 fw-bold text-info">{{ released_month }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4 col-xl-2">
+    <div class="card h-100"><div class="card-body py-3">
+      <div class="text-secondary small">Expired (Month)</div>
+      <div class="fs-4 fw-bold text-secondary">{{ expired_month }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4 col-xl-2">
+    <div class="card h-100"><div class="card-body py-3">
+      <div class="text-secondary small">Available Across Customers</div>
+      <div class="fs-4 fw-bold text-success">{{ available_now }}</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+        <span>Approaching Limit (&ge;75%)</span>
+        <span class="badge text-bg-warning">{{ approaching|length }}</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Customer</th><th>Scope</th><th class="text-end">Used %</th><th class="text-end">Remaining</th><th></th></tr></thead>
+          <tbody>
+            {% for b in approaching %}
+            <tr>
+              <td>{{ b.customer.email }}</td>
+              <td>{{ b.scope_label }}</td>
+              <td class="text-end">{{ b.utilization_pct }}%</td>
+              <td class="text-end">{{ b.available_credits }}</td>
+              <td class="text-end"><a href="{% url 'admin_portal:ai_credits_adjust' %}?subscription={{ b.subscription_id }}" class="btn btn-outline-primary btn-sm py-0">Top-Up</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No credit pools approaching limits.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+        <span>Exhausted Credits (0 Available)</span>
+        <span class="badge text-bg-danger">{{ exhausted|length }}</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Customer</th><th>Scope</th><th class="text-end">Consumed</th><th class="text-end">Reserved</th><th></th></tr></thead>
+          <tbody>
+            {% for b in exhausted %}
+            <tr>
+              <td>{{ b.customer.email }}</td>
+              <td>{{ b.scope_label }}</td>
+              <td class="text-end">{{ b.consumed_credits }}</td>
+              <td class="text-end">{{ b.reserved_credits }}</td>
+              <td class="text-end"><a href="{% url 'admin_portal:ai_credits_adjust' %}?subscription={{ b.subscription_id }}" class="btn btn-primary btn-sm py-0">Top-Up</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No customers have exhausted their credits.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+    <span>Recent Credit Ledger Transactions</span>
+    <a href="{% url 'admin_portal:ai_credits_transactions' %}" class="small">View Full History &rarr;</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 small align-middle">
+      <thead class="table-light">
+        <tr><th>Time</th><th>Customer</th><th>Business / Scope</th><th>Type</th><th>Provider</th><th class="text-end">Amount</th><th class="text-end">Avail After</th><th>Reason</th></tr>
+      </thead>
+      <tbody>
+        {% for tx in recent_transactions %}
+        <tr>
+          <td class="text-nowrap">{{ tx.created_at|date:"d M H:i" }}</td>
+          <td>{{ tx.customer.email }}</td>
+          <td>{{ tx.business_name_snapshot|default:"Account-Wide" }}</td>
+          <td><span class="badge text-bg-light border">{{ tx.get_transaction_type_display }}</span></td>
+          <td>{{ tx.provider|upper|default:"—" }}</td>
+          <td class="text-end fw-semibold {% if tx.credit_amount < 0 %}text-danger{% elif tx.credit_amount > 0 %}text-success{% endif %}">{{ tx.credit_amount }}</td>
+          <td class="text-end">{{ tx.resulting_balance }}</td>
+          <td style="max-width: 280px;" class="text-truncate">{{ tx.reason }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-secondary py-3">No credit transactions recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

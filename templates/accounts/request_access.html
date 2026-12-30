@@ -1,0 +1,77 @@
+{% extends "auth_base.html" %}
+{% block title %}Request Access | GEO Intelligence{% endblock %}
+{% block content %}
+{% if submitted %}
+  <div class="text-center py-3">
+    <i class="bi bi-check-circle-fill text-success fs-1"></i>
+    <h5 class="fw-semibold mt-2">Access request received</h5>
+    <p class="small text-secondary mb-3">
+      Our team will review your business details, assign the right plan, and send a secure single-use link to set your password and get started.
+    </p>
+    <a href="{% url 'accounts:login' %}" class="btn btn-outline-primary btn-sm">Back to Sign In</a>
+  </div>
+{% else %}
+  <h5 class="fw-semibold mb-1">Request access</h5>
+  <p class="small text-secondary mb-3">Tell us about your business. Once approved, we'll email you a secure link to activate your account.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {{ form.company_website_confirm }}
+    {% if form.non_field_errors %}
+      <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <div class="row g-2">
+      <div class="col-sm-6 mb-2">
+        <label class="form-label small fw-semibold mb-1">Full Name *</label>
+        {{ form.full_name }}
+        {% if form.full_name.errors %}<div class="text-danger small">{{ form.full_name.errors|join:", " }}</div>{% endif %}
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label small fw-semibold mb-1">Work Email *</label>
+        {{ form.email }}
+        {% if form.email.errors %}<div class="text-danger small">{{ form.email.errors|join:", " }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="mb-2">
+      <label class="form-label small fw-semibold mb-1">Business Name *</label>
+      {{ form.business_name }}
+      {% if form.business_name.errors %}<div class="text-danger small">{{ form.business_name.errors|join:", " }}</div>{% endif %}
+    </div>
+    <div class="row g-2">
+      <div class="col-sm-6 mb-2">
+        <label class="form-label small fw-semibold mb-1">Website URL *</label>
+        {{ form.website_url }}
+        {% if form.website_url.errors %}<div class="text-danger small">{{ form.website_url.errors|join:", " }}</div>{% endif %}
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label small fw-semibold mb-1">Industry / Category *</label>
+        {{ form.industry_category }}
+        {% if form.industry_category.errors %}<div class="text-danger small">{{ form.industry_category.errors|join:", " }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="row g-2">
+      <div class="col-sm-6 mb-2">
+        <label class="form-label small fw-semibold mb-1">City *</label>
+        {{ form.city }}
+        {% if form.city.errors %}<div class="text-danger small">{{ form.city.errors|join:", " }}</div>{% endif %}
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label small fw-semibold mb-1">Country *</label>
+        {{ form.country }}
+        {% if form.country.errors %}<div class="text-danger small">{{ form.country.errors|join:", " }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="mb-2">
+      <label class="form-label small fw-semibold mb-1">Phone (optional)</label>
+      {{ form.phone_number }}
+    </div>
+    <div class="mb-3">
+      <label class="form-label small fw-semibold mb-1">Notes (optional)</label>
+      {{ form.notes }}
+    </div>
+    <button type="submit" class="btn btn-primary w-100">Submit Access Request</button>
+  </form>
+  <div class="text-center mt-3 small">
+    Already have an account? <a href="{% url 'accounts:login' %}">Sign in</a>
+  </div>
+{% endif %}
+{% endblock %}

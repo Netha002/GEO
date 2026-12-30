@@ -39,9 +39,9 @@
           {% if ex.ai_response.brand_mentions.all %}
             {% for m in ex.ai_response.brand_mentions.all %}
             <div class="evidence-quote mb-2">
-              <div class="d-flex justify-content-between align-items-center mb-1">
+              <div class="d-flex flex-wrap justify-content-between align-items-start gap-1 mb-1">
                 <strong>{{ m.brand_name }}</strong>
-                <div>
+                <div class="d-flex flex-wrap gap-1">
                   <span class="badge {% if m.entity_type == 'business' %}text-bg-primary{% else %}text-bg-secondary{% endif %}">{{ m.get_entity_type_display }}</span>
                   <span class="badge {% if m.sentiment == 'recommended' %}text-bg-success{% elif m.sentiment == 'negative' %}text-bg-danger{% else %}text-bg-light text-dark border{% endif %}">{{ m.get_sentiment_display }}</span>
                   {% if m.position and m.position_type == 'explicit_rank' %}

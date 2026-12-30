@@ -35,6 +35,7 @@ class ProviderFactory:
         model: Optional[str] = None,
         timeout_seconds: Optional[int] = None,
         max_retries: Optional[int] = None,
+        base_url: Optional[str] = None,
     ) -> BaseAIProvider:
         platform_key = platform.strip().lower()
         effective_mode = (mode or os.getenv("AI_PROVIDER_MODE", "mock")).strip().lower()
@@ -54,6 +55,7 @@ class ProviderFactory:
                 "model": model,
                 "timeout_seconds": timeout_seconds,
                 "max_retries": max_retries,
+                "base_url": base_url,
             }
         )
 
@@ -66,6 +68,7 @@ def _build_openai(cfg: dict) -> OpenAIProvider:
         timeout_seconds=cfg.get("timeout_seconds") or int(os.getenv("OPENAI_TIMEOUT_SECONDS", "60")),
         max_retries=cfg.get("max_retries") if cfg.get("max_retries") is not None else 0,
         require_web_search=os.getenv("OPENAI_REQUIRE_WEB_SEARCH", "True").lower() in {"1", "true", "yes"},
+        base_url=cfg.get("base_url") or os.getenv("OPENAI_BASE_URL", "").strip(),
     )
 
 
@@ -76,6 +79,7 @@ def _build_gemini(cfg: dict) -> GeminiProvider:
         model=cfg.get("model") or os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
         timeout_seconds=cfg.get("timeout_seconds") or int(os.getenv("GEMINI_TIMEOUT_SECONDS", "60")),
         max_retries=cfg.get("max_retries") if cfg.get("max_retries") is not None else 0,
+        base_url=cfg.get("base_url") or os.getenv("GEMINI_BASE_URL", "").strip(),
     )
 
 

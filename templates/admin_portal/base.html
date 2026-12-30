@@ -11,6 +11,7 @@
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 <div class="geo-wrapper">
+  <!-- Simplified 6-Section Admin Sidebar -->
   <aside class="geo-sidebar p-3">
     <a href="{% url 'admin_portal:dashboard' %}" class="text-decoration-none text-white d-flex align-items-center gap-2 mb-4 px-2">
       <i class="bi bi-shield-check fs-4 text-primary"></i>
@@ -24,26 +25,20 @@
       <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'admin_portal:dashboard' %}">
         <i class="bi bi-speedometer2"></i> Admin Dashboard
       </a>
-      <a class="nav-link {% if 'customer' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:customers' %}">
-        <i class="bi bi-people"></i> Customers
+      <a class="nav-link {% if 'customer' in request.resolver_match.url_name or 'access_request' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:customers' %}">
+        <i class="bi bi-people"></i> Customers{% if pending_access_requests_count %} <span class="badge text-bg-warning ms-auto">{{ pending_access_requests_count }}</span>{% endif %}
       </a>
-      <a class="nav-link {% if 'plan' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:plans' %}">
-        <i class="bi bi-layers"></i> Subscription Plans
+      <a class="nav-link {% if 'plan' in request.resolver_match.url_name or 'subscription' in request.resolver_match.url_name or 'payment' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:subscriptions' %}">
+        <i class="bi bi-card-checklist"></i> Plans &amp; Billing
       </a>
-      <a class="nav-link {% if 'subscription' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:subscriptions' %}">
-        <i class="bi bi-card-checklist"></i> Subscriptions
+      <a class="nav-link {% if 'ai_' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:ai_provider_management' %}">
+        <i class="bi bi-cpu"></i> AI Operations
       </a>
-      <a class="nav-link {% if 'payment' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:payments' %}">
-        <i class="bi bi-cash-coin"></i> Manual Payments
+      <a class="nav-link {% if request.resolver_match.url_name == 'google_integrations' or 'monitoring' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:google_integrations' %}">
+        <i class="bi bi-plug"></i> Integrations &amp; Monitoring
       </a>
-      <a class="nav-link {% if 'monitoring' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:monitoring' %}">
-        <i class="bi bi-activity"></i> Monitoring Oversight
-      </a>
-      <a class="nav-link {% if 'report' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_portal:reports' %}">
-        <i class="bi bi-file-earmark-spreadsheet"></i> Admin Reports
-      </a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'audit_log' %}active{% endif %}" href="{% url 'admin_portal:audit_log' %}">
-        <i class="bi bi-journal-text"></i> Audit Log
+      <a class="nav-link {% if 'report' in request.resolver_match.url_name or request.resolver_match.url_name == 'audit_log' %}active{% endif %}" href="{% url 'admin_portal:reports' %}">
+        <i class="bi bi-journal-text"></i> Reports &amp; Audit
       </a>
     </nav>
 
@@ -80,7 +75,7 @@
     </main>
 
     <footer class="px-4 py-2 bg-white border-top small text-secondary d-flex justify-content-between">
-      <span>GEO Intelligence Platform &mdash; Admin Portal (Manual Subscriptions &amp; Payments)</span>
+      <span>GEO Intelligence Platform &mdash; Admin Portal</span>
       <span>Role: Admin</span>
     </footer>
   </div>
@@ -95,12 +90,10 @@
     <div class="list-group list-group-flush">
       <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:dashboard' %}">Admin Dashboard</a>
       <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:customers' %}">Customers</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:plans' %}">Subscription Plans</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:subscriptions' %}">Subscriptions</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:payments' %}">Manual Payments</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:monitoring' %}">Monitoring Oversight</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:reports' %}">Admin Reports</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:audit_log' %}">Audit Log</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:subscriptions' %}">Plans &amp; Billing</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:ai_provider_management' %}">AI Operations</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:google_integrations' %}">Integrations &amp; Monitoring</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:reports' %}">Reports &amp; Audit</a>
       <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'admin_portal:settings' %}">Profile &amp; Settings</a>
     </div>
     <form method="post" action="{% url 'accounts:logout' %}" class="mt-3 px-2">

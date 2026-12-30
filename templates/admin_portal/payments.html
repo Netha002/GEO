@@ -2,6 +2,7 @@
 {% block title %}Manual Payments | Admin Portal{% endblock %}
 {% block page_title %}Manual Payment Management{% endblock %}
 {% block content %}
+{% include "admin_portal/_subtabs_billing.html" %}
 <div class="row g-3 mb-3">
   <div class="col-md-4"><div class="kpi-card"><div class="small text-secondary">Collected Revenue (Filtered, Received Only)</div><div class="kpi-value text-success mt-1">{{ collected_total }}</div></div></div>
   <div class="col-md-4"><div class="kpi-card"><div class="small text-secondary">Total Outstanding Balances</div><div class="kpi-value text-danger mt-1">{{ outstanding_total }}</div></div></div>

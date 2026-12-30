@@ -1,0 +1,97 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}AI Budgets &amp; Controls | Admin Portal{% endblock %}
+{% block page_title %}Platform AI Budgets &amp; Emergency Controls{% endblock %}
+{% block content %}
+{% include "admin_portal/_subtabs_ai.html" %}
+{% include "admin_portal/ai_usage_nav.html" %}
+
+<div class="alert alert-light border small mb-3">
+  <strong>Note:</strong> Platform budgets and emergency switches are application-level spending safeguards in addition to (not replacing) official OpenAI and Google Cloud account billing limits.
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">Configure Budgets, Thresholds &amp; Emergency Switches</div>
+      <div class="card-body">
+        <form method="post">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+          <div class="row g-3">
+            {% for field in form %}
+            <div class="{% if field.field.widget.input_type == 'checkbox' %}col-12{% else %}col-md-6{% endif %}">
+              {% if field.field.widget.input_type == 'checkbox' %}
+                <div class="form-check form-switch">
+                  {{ field }}
+                  <label class="form-check-label small fw-semibold">{{ field.label }}</label>
+                </div>
+              {% else %}
+                <label class="form-label small fw-semibold">{{ field.label }}</label>
+                {{ field }}
+              {% endif %}
+              {% if field.help_text %}<div class="form-text small">{{ field.help_text }}</div>{% endif %}
+              {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
+          <button type="submit" class="btn btn-primary mt-3">Save Budget &amp; Controls</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Historical Monthly Platform Spend (Last 6 Months)</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Period</th><th class="text-end">Requests</th><th class="text-end">OpenAI (USD)</th><th class="text-end">Gemini (USD)</th><th class="text-end">Total (USD)</th><th class="text-end">Display INR</th></tr></thead>
+          <tbody>
+            {% for h in monthly_history %}
+            <tr>
+              <td class="fw-medium">{{ h.period }}</td>
+              <td class="text-end">{{ h.requests }}</td>
+              <td class="text-end">${{ h.openai_usd|floatformat:4 }}</td>
+              <td class="text-end">${{ h.gemini_usd|floatformat:4 }}</td>
+              <td class="text-end fw-semibold">${{ h.total_usd|floatformat:4 }}</td>
+              <td class="text-end">&#8377;{{ h.total_inr|default:"0.00" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white fw-semibold">Spending &amp; Reliability Alert History</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light"><tr><th>Time</th><th>Severity</th><th>Type</th><th>Title</th><th>Value / Limit</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+      <tbody>
+        {% for a in page_obj %}
+        <tr>
+          <td class="text-nowrap">{{ a.created_at|date:"d M Y H:i" }}</td>
+          <td><span class="badge {% if a.severity == 'critical' %}text-bg-danger{% elif a.severity == 'warning' %}text-bg-warning{% else %}text-bg-info{% endif %}">{{ a.severity|upper }}</span></td>
+          <td><code>{{ a.alert_type }}</code></td>
+          <td><strong>{{ a.title }}</strong><div class="text-secondary">{{ a.message }}</div></td>
+          <td>{{ a.current_value }}{% if a.limit_value %} / {{ a.limit_value }}{% endif %}</td>
+          <td>{% if a.is_acknowledged %}<span class="badge text-bg-light text-secondary border">Acked</span>{% else %}<span class="badge text-bg-primary">Open</span>{% endif %}</td>
+          <td class="text-end">
+            {% if not a.is_acknowledged %}
+            <form method="post" action="{% url 'admin_portal:ai_usage_alert_ack' a.id %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-secondary btn-sm">Acknowledge</button>
+            </form>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary py-4">No spending or reliability alerts recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+{% endblock %}

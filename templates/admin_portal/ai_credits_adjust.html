@@ -1,0 +1,52 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Manual Credit Top-Up | Admin Portal{% endblock %}
+{% block page_title %}Manual AI Answer Credit Top-Up &amp; Adjustment{% endblock %}
+{% block content %}
+{% include "admin_portal/ai_credits_nav.html" %}
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">Grant Bonus Credits or Record Controlled Correction</div>
+      <div class="card-body">
+        <form method="post" data-confirm="Confirm recording this immutable AI Answer Credit adjustment?">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+          {% for field in form %}
+          <div class="mb-3 small">
+            <label class="form-label fw-semibold">{{ field.label }}</label>
+            {{ field }}
+            {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+            {% if field.errors %}<div class="text-danger mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+          </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary btn-sm">Confirm &amp; Record Adjustment</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Recent Manual Adjustments</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small align-middle">
+          <thead class="table-light"><tr><th>Date</th><th>Customer / Scope</th><th>Type</th><th class="text-end">Amount</th><th>By</th></tr></thead>
+          <tbody>
+            {% for tx in recent_manual %}
+            <tr>
+              <td class="text-nowrap">{{ tx.created_at|date:"d M H:i" }}</td>
+              <td>{{ tx.customer.email }}<div class="text-muted" style="font-size:0.72rem;">{{ tx.business_name_snapshot|default:"Account-Wide" }} &bull; {{ tx.reason|truncatechars:40 }}</div></td>
+              <td>{{ tx.get_transaction_type_display }}</td>
+              <td class="text-end fw-semibold {% if tx.credit_amount < 0 %}text-danger{% else %}text-success{% endif %}">{{ tx.credit_amount }}</td>
+              <td>{{ tx.actor.username|default:"—" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No manual adjustments yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

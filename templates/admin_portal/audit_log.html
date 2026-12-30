@@ -2,6 +2,7 @@
 {% block title %}Audit Log | Admin Portal{% endblock %}
 {% block page_title %}Administrative Audit Log{% endblock %}
 {% block content %}
+{% include "admin_portal/_subtabs_audit.html" %}
 <form method="get" class="d-flex gap-2 mb-3">
   <input type="text" name="action" value="{{ action_filter }}" class="form-control form-control-sm" style="width: 260px;" placeholder="Filter by action (e.g. payment, plan)...">
   <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>

@@ -1,7 +1,7 @@
 """Tests for monitoring runs, duplicate scheduled execution prevention, and partial API failure isolation."""
 import pytest
 
-from apps.monitoring.models import MonitoringRun, ProviderExecution, WeeklyMetric
+from apps.monitoring.models import AIProviderSetting, MonitoringRun, ProviderExecution, WeeklyMetric
 from apps.monitoring.services.monitoring_orchestrator import (
     DuplicateScheduledRunError,
     create_monitoring_run,
@@ -9,6 +9,13 @@ from apps.monitoring.services.monitoring_orchestrator import (
 )
 from integrations.base_provider import ProviderTimeoutError
 from integrations.provider_factory import ProviderFactory
+
+
+@pytest.fixture(autouse=True)
+def _enable_openai_for_monitoring_tests(db):
+    """Legacy multi-provider monitoring tests explicitly opt OpenAI on."""
+    AIProviderSetting.objects.update_or_create(provider="openai", defaults={"is_enabled": True})
+    AIProviderSetting.objects.update_or_create(provider="gemini", defaults={"is_enabled": True})
 
 
 @pytest.mark.django_db

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, time
+from decimal import Decimal
 from typing import Iterable, Optional
 
 from django.conf import settings
@@ -34,6 +35,15 @@ class PlanLimits:
     allowed_platforms: tuple[str, ...]
     min_frequency_days: int
     max_monthly_executions: int
+    monthly_questions_limit: Optional[int] = None
+    max_questions_per_run: Optional[int] = None
+    monthly_openai_request_limit: Optional[int] = None
+    monthly_gemini_request_limit: Optional[int] = None
+    monthly_search_limit: Optional[int] = None
+    max_retry_attempts: int = 2
+    monthly_ai_budget_usd: Optional[Decimal] = None
+    monthly_ai_answer_credits: int = 0
+    monthly_ai_question_gen_limit: Optional[int] = None
     historical_data_access: bool = False
     competitor_analytics_enabled: bool = False
     monthly_pdf_reports: bool = False
@@ -131,6 +141,18 @@ def _unassigned_limits() -> PlanLimits:
     )
 
 
+def _opt_int(val):
+    if val is None or val == "":
+        return None
+    return int(val)
+
+
+def _opt_decimal(val):
+    if val is None or val == "":
+        return None
+    return Decimal(str(val))
+
+
 def get_plan_limits(user, business=None) -> PlanLimits:
     """Resolve effective PlanLimits for a user (optionally scoped to a specific business)."""
     profile = getattr(user, "profile", None)
@@ -192,6 +214,15 @@ def get_plan_limits(user, business=None) -> PlanLimits:
             allowed_platforms=platforms if is_active else (),
             min_frequency_days=max(1, int(snap.get("monitoring_frequency_days", sub.plan.monitoring_frequency_days))),
             max_monthly_executions=int(snap.get("monthly_execution_limit", sub.plan.monthly_execution_limit)) if is_active else 0,
+            monthly_questions_limit=_opt_int(snap.get("monthly_questions_limit", sub.plan.monthly_questions_limit)) if is_active else 0,
+            max_questions_per_run=_opt_int(snap.get("max_questions_per_run", sub.plan.max_questions_per_run)) if is_active else 0,
+            monthly_openai_request_limit=_opt_int(snap.get("monthly_openai_request_limit", sub.plan.monthly_openai_request_limit)) if is_active else 0,
+            monthly_gemini_request_limit=_opt_int(snap.get("monthly_gemini_request_limit", sub.plan.monthly_gemini_request_limit)) if is_active else 0,
+            monthly_search_limit=_opt_int(snap.get("monthly_search_limit", sub.plan.monthly_search_limit)) if is_active else 0,
+            max_retry_attempts=int(snap.get("max_retry_attempts", sub.plan.max_retry_attempts)) if is_active else 0,
+            monthly_ai_budget_usd=_opt_decimal(snap.get("monthly_ai_budget_usd", sub.plan.monthly_ai_budget_usd)) if is_active else Decimal("0.00"),
+            monthly_ai_answer_credits=int(snap.get("monthly_ai_answer_credits", sub.plan.monthly_ai_answer_credits) or 0) if is_active else 0,
+            monthly_ai_question_gen_limit=_opt_int(snap.get("monthly_ai_question_gen_limit", sub.plan.monthly_ai_question_gen_limit)) if is_active else 0,
             historical_data_access=bool(snap.get("historical_data_access", False)) if is_active else False,
             competitor_analytics_enabled=bool(snap.get("competitor_analytics_enabled", False)) if is_active else False,
             monthly_pdf_reports=bool(snap.get("monthly_pdf_reports", False)) if is_active else False,

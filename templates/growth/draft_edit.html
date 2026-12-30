@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Edit Draft | {{ business.name }}{% endblock %}
+{% block page_title %}Edit Content Draft &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+{% include "growth/_growth_nav.html" %}
+<div class="alert alert-light border small mb-3">
+  This draft is <strong>never automatically published</strong> to your website or Google Business Profile. Review, edit, and apply changes manually.
+</div>
+<div class="card">
+  <div class="card-body">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="business_id" value="{{ business.id }}">
+      {% for field in form %}
+      <div class="mb-3">
+        {% if field.field.widget.input_type == 'checkbox' %}
+          <div class="form-check">{{ field }} <label class="form-check-label small">{{ field.label }}</label></div>
+        {% else %}
+          <label class="form-label small fw-medium">{{ field.label }}</label>
+          {{ field }}
+        {% endif %}
+        {% if field.errors %}<div class="text-danger small">{{ field.errors|join:", " }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Save Draft</button>
+        <a href="{% url 'growth:task_detail' business.id draft.task_id %}" class="btn btn-outline-secondary btn-sm">Back to Task</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

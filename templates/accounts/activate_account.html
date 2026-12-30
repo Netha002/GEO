@@ -1,0 +1,39 @@
+{% extends "auth_base.html" %}
+{% block title %}Activate Account | GEO Intelligence{% endblock %}
+{% block content %}
+{% if token_error %}
+  <div class="text-center py-3">
+    <i class="bi bi-exclamation-triangle-fill text-warning fs-1"></i>
+    <h5 class="fw-semibold mt-2">Activation link unavailable</h5>
+    <p class="small text-secondary mb-3">{{ token_error }}</p>
+    <a href="{% url 'accounts:login' %}" class="btn btn-primary btn-sm me-2">Go to Sign In</a>
+    <a href="{% url 'accounts:request_access' %}" class="btn btn-outline-secondary btn-sm">Request Access</a>
+  </div>
+{% else %}
+  <h5 class="fw-semibold mb-1">Activate your account</h5>
+  <p class="small text-secondary mb-3">
+    Welcome, <strong>{{ activation_user.display_name }}</strong> ({{ activation_user.email }}).
+    Choose a strong password to finish setting up your account.
+  </p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="alert alert-danger py-2 small">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <div class="mb-3">
+      <label class="form-label small fw-semibold">New Password</label>
+      {{ form.new_password1 }}
+      {% if form.new_password1.errors %}<div class="text-danger small mt-1">{{ form.new_password1.errors|join:", " }}</div>{% endif %}
+    </div>
+    <div class="mb-3">
+      <label class="form-label small fw-semibold">Confirm Password</label>
+      {{ form.new_password2 }}
+      {% if form.new_password2.errors %}<div class="text-danger small mt-1">{{ form.new_password2.errors|join:", " }}</div>{% endif %}
+    </div>
+    <button type="submit" class="btn btn-primary w-100">Set Password &amp; Continue</button>
+    <div class="text-muted text-center mt-2" style="font-size: 0.72rem;">
+      This single-use link expires {{ expires_at|date:"d M Y H:i" }}.
+    </div>
+  </form>
+{% endif %}
+{% endblock %}

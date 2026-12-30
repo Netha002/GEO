@@ -1,0 +1,20 @@
+<ul class="nav nav-tabs mb-4 small">
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'overview' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_usage' %}">Overview</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'provider_management' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_provider_management' %}">AI Provider Management</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'customers' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_usage_customers' %}">Customer Costs</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'providers' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_usage_providers' %}">Providers &amp; Models</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'budgets' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_usage_budgets' %}">Budgets &amp; Controls</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'pricing' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_usage_pricing' %}">Pricing Versions</a>
+  </li>
+</ul>

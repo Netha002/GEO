@@ -12,6 +12,8 @@ urlpatterns = [
     path("prompts/", include("apps.prompts.urls")),
     path("monitoring/", include("apps.monitoring.urls")),
     path("reports/", include("apps.reports.urls")),
+    path("integrations/google/", include("apps.google_integrations.urls")),
+    path("growth/", include("apps.growth.urls")),
     path("", include("apps.dashboard.urls")),
 ]
 

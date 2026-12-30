@@ -18,6 +18,21 @@ class ExecutionStatus(str, Enum):
 class ProviderError(Exception):
     """Base error for AI provider execution failures."""
 
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        http_status: Optional[int] = None,
+        error_category: str = "",
+        latency_ms: int = 0,
+        usage: Optional["UsageInfo"] = None,
+    ) -> None:
+        super().__init__(message)
+        self.http_status = http_status
+        self.error_category = error_category
+        self.latency_ms = latency_ms
+        self.usage = usage
+
 
 class ProviderRateLimitError(ProviderError):
     """Raised when a provider returns HTTP 429 or quota/rate limit error."""
@@ -53,7 +68,13 @@ class UsageInfo:
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
+    cached_input_tokens: Optional[int] = None
+    reasoning_tokens: Optional[int] = None
     search_calls: int = 0
+    search_queries_count: Optional[int] = None
+    billable_search_actions: Optional[int] = None
+    http_status: Optional[int] = None
+    error_category: str = ""
     raw_usage: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:

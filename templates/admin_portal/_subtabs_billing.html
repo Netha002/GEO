@@ -1,0 +1,11 @@
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link {% if 'subscription' in request.resolver_match.url_name %}active fw-semibold{% endif %}" href="{% url 'admin_portal:subscriptions' %}">Subscriptions</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if 'plan' in request.resolver_match.url_name %}active fw-semibold{% endif %}" href="{% url 'admin_portal:plans' %}">Plans</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if 'payment' in request.resolver_match.url_name %}active fw-semibold{% endif %}" href="{% url 'admin_portal:payments' %}">Manual Payments</a>
+  </li>
+</ul>

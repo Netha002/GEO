@@ -20,7 +20,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.plans import PlanLimitError, check_monitoring_frequency
+from apps.accounts.plans import PlanLimitError, check_monitoring_frequency, get_plan_limits
 from apps.monitoring.models import MonitoringRun, MonitoringSchedule, ProviderExecution
 from apps.monitoring.services.monitoring_orchestrator import (
     DuplicateScheduledRunError,
@@ -32,6 +32,13 @@ from apps.monitoring.services.monitoring_orchestrator import (
     finalize_monitoring_run,
     recover_stale_executions,
     scheduled_occurrence_key,
+)
+from apps.monitoring.services.provider_availability import get_selectable_providers
+from apps.subscriptions.credit_services import (
+    ensure_period_credit_grant,
+    expire_due_credit_balances,
+    recover_abandoned_credit_reservations,
+    release_execution_credits,
 )
 from integrations.base_provider import ProviderRateLimitError, ProviderTimeoutError
 
@@ -114,6 +121,7 @@ def execute_single_execution_task(self, execution_id: int) -> dict:
     except (ProviderRateLimitError, ProviderTimeoutError):
         execution.refresh_from_db(fields=["attempt_count", "status"])
         if execution.attempt_count >= max_attempts or self.request.retries >= self.max_retries:
+            release_execution_credits(execution, reason="Retries exhausted")
             finalize_monitoring_run(execution.monitoring_run)
             return {"execution_id": execution.id, "status": execution.status, "skipped_locked": False}
         raise
@@ -144,8 +152,10 @@ def execute_monitoring_run_task(self, run_id: int) -> dict:
         run.status = MonitoringRun.STATUS_RUNNING
         run.save(update_fields=["status"])
 
-    max_retries = max(0, int(getattr(settings, "MAX_MONITORING_RETRIES", 2)))
-    max_attempts = max_retries + 1  # 1 initial attempt + max_retries retries
+    global_max_retries = max(0, int(getattr(settings, "MAX_MONITORING_RETRIES", 2)))
+    plan_limits = get_plan_limits(run.business.owner, business=run.business)
+    max_retries = min(global_max_retries, max(0, int(plan_limits.max_retry_attempts)))
+    max_attempts = max_retries + 1  # 1 initial attempt + bounded retries
     delay = float(getattr(settings, "MONITORING_RATE_LIMIT_DELAY_SECONDS", 0.5))
 
     execution_ids = list(run.executions.order_by("id").values_list("id", flat=True))
@@ -180,7 +190,8 @@ def execute_monitoring_run_task(self, run_id: int) -> dict:
                 if attempt_idx + 1 < max_attempts:
                     time.sleep(_retry_sleep_seconds(attempt_idx))
                 else:
-                    # Exhausted retries; failure already persisted on execution. Continue other executions.
+                    # Exhausted retries; failure already persisted on execution. Release reserved credit.
+                    release_execution_credits(execution, reason="Retries exhausted")
                     break
             except Exception as exc:
                 logger.exception("Unhandled failure on execution %s: %s", execution_id, exc)
@@ -247,10 +258,26 @@ def run_scheduled_weekly_monitoring() -> dict:
 
         try:
             check_monitoring_frequency(business.owner, schedule.frequency_days, business=business)
+            available_for_biz = set(get_selectable_providers(business.owner, business=business))
+            sched_platforms = [
+                str(p).strip().lower()
+                for p in (schedule.enabled_platforms or [])
+                if str(p).strip().lower() in available_for_biz
+            ]
+            if not sched_platforms:
+                # Never silently dispatch a disabled provider; skip cleanly and advance schedule.
+                logger.warning(
+                    "Skipping scheduled run for business %s: no enabled/available providers match schedule %s.",
+                    business.id,
+                    schedule.enabled_platforms,
+                )
+                _advance_schedule(schedule, now)
+                skipped.append(business.id)
+                continue
             run = create_monitoring_run(
                 business=business,
                 trigger_type=MonitoringRun.TRIGGER_SCHEDULED,
-                platforms=schedule.enabled_platforms or ["openai", "gemini"],
+                platforms=sched_platforms,
                 period_key=period_key,
                 notes=f"Scheduled run ({period_key}, every {schedule.frequency_days}d)",
             )
@@ -305,6 +332,8 @@ def run_scheduled_weekly_monitoring() -> dict:
                     updated_at=fail_ts,
                     error_message=fail_msg[:2000],
                 )
+            for ex in run.executions.all():
+                release_execution_credits(ex, reason="Queue dispatch failed")
             dispatch_failed.append(business.id)
             continue
 
@@ -323,6 +352,10 @@ def run_scheduled_weekly_monitoring() -> dict:
 def recover_stale_monitoring_executions() -> dict:
     """Periodic Celery Beat task recovering abandoned RUNNING/PENDING executions, unfinalized runs, and partial metrics."""
     summary = recover_stale_executions()
+    expired_credits = expire_due_credit_balances()
+    settled_credits = recover_abandoned_credit_reservations()
+    summary["expired_credit_balances"] = expired_credits
+    summary["settled_abandoned_credits"] = settled_credits
     dispatch_ids = list(
         dict.fromkeys(
             list(summary.get("requeued_executions", []))
@@ -342,3 +375,40 @@ def recover_stale_monitoring_executions() -> dict:
     summary["dispatch_succeeded"] = dispatch_succeeded
     summary["dispatch_failed"] = dispatch_failed
     return summary
+
+
+@shared_task
+def reconcile_credit_periods_and_balances() -> dict:
+    """Scheduled idempotent task handling subscription expiry, credit period grants/expiries, and abandoned reservations.
+
+    Keeps Admin and Customer dashboard GET views strictly read-only.
+    """
+    from apps.subscriptions.models import CustomerSubscription
+    from apps.subscriptions.services import sync_expired_subscriptions
+
+    today = timezone.localdate()
+    expired_subs = sync_expired_subscriptions(today=today)
+    expired_bals = expire_due_credit_balances(today=today)
+
+    active_subs = list(
+        CustomerSubscription.objects.filter(
+            is_current=True,
+            status=CustomerSubscription.STATUS_ACTIVE,
+            start_date__lte=today,
+            expiry_date__gte=today,
+        )
+        .exclude(scope=CustomerSubscription.SCOPE_BUSINESS, business__isnull=True)
+        .select_related("plan", "business", "customer")
+    )
+    granted_checked = 0
+    for sub in active_subs:
+        if ensure_period_credit_grant(sub, ref_date=today) is not None:
+            granted_checked += 1
+
+    settled = recover_abandoned_credit_reservations()
+    return {
+        "expired_subscriptions": expired_subs,
+        "expired_credit_balances": expired_bals,
+        "active_period_balances_verified": granted_checked,
+        "settled_abandoned_credits": settled,
+    }

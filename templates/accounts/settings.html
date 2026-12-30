@@ -36,8 +36,12 @@
               {{ profile_form.phone_number }}
             </div>
             <div class="col-md-6">
-              <label class="form-label small fw-semibold">Timezone</label>
+              <label class="form-label small fw-semibold">Timezone (IANA)</label>
               {{ profile_form.timezone_name }}
+              <datalist id="ianaTimezoneList">
+                {% for tz in common_timezones %}<option value="{{ tz }}">{% endfor %}
+              </datalist>
+              {% if profile_form.timezone_name.errors %}<div class="text-danger small">{{ profile_form.timezone_name.errors|join:", " }}</div>{% endif %}
             </div>
             <div class="col-12">
               <div class="form-check">
@@ -60,7 +64,7 @@
         <p class="mb-2"><strong>Plan Tier:</strong> <span class="badge text-bg-primary text-uppercase">{{ profile.plan_tier }}</span></p>
         <p class="mb-2"><strong>Business Limit:</strong> {{ usage_summary.businesses_used }} / {{ usage_summary.limits.max_businesses }}</p>
         <p class="mb-2"><strong>Questions per Business:</strong> up to {{ usage_summary.limits.max_questions_per_business }}</p>
-        <p class="mb-2"><strong>Allowed AI Platforms:</strong> {{ usage_summary.limits.allowed_platforms|join:", "|upper }}</p>
+        <p class="mb-2"><strong>Active AI Platforms:</strong> {{ enabled_ai_provider_names|default:"Google Gemini" }}</p>
         <p class="mb-2"><strong>Minimum Monitoring Interval:</strong> Every {{ usage_summary.limits.min_frequency_days }} day(s)</p>
         <p class="mb-2"><strong>Monthly Executions:</strong> {{ usage_summary.monthly_executions_used }} / {{ usage_summary.limits.max_monthly_executions }}</p>
         <p class="mb-2"><strong>Tenant UUID:</strong> <code>{{ request.user.uuid }}</code></p>

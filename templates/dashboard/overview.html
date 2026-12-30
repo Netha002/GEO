@@ -1,334 +1,262 @@
 {% extends "base.html" %}
 {% load geo_extras %}
-{% block title %}Overview Dashboard | GEO Intelligence{% endblock %}
-{% block page_title %}GEO Visibility Overview{% if business %} &mdash; {{ business.name }}{% endif %}{% endblock %}
+{% block title %}Overview | GEO Intelligence{% endblock %}
+{% block page_title %}Overview{% if business %} &mdash; {{ business.name }}{% endif %}{% endblock %}
 {% block content %}
 
 {% if not business %}
 <div class="card text-center py-5">
   <div class="card-body">
     <i class="bi bi-radar fs-1 text-primary"></i>
-    <h5 class="mt-3">Welcome to GEO Intelligence Platform</h5>
-    <p class="text-secondary small">Register your first business to generate benchmark questions and monitor AI visibility across OpenAI and Gemini.</p>
-    <a href="{% url 'businesses:create' %}" class="btn btn-primary btn-sm">Register First Business</a>
+    <h5 class="mt-3 fw-semibold">Welcome to GEO Intelligence Platform</h5>
+    <p class="text-secondary small mx-auto" style="max-width: 480px;">
+      Add your first business to start checking how AI answers talk about you across {{ enabled_ai_provider_names|default:"Google Gemini" }}, identify opportunities, and track progress over time.
+    </p>
+    <a href="{% url 'businesses:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Add Your Business</a>
   </div>
 </div>
 {% else %}
 
-<!-- Run selector & quick action bar -->
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <form method="get" class="d-flex align-items-center gap-2">
-    <label class="small text-secondary text-nowrap">Monitoring Run:</label>
-    <select name="run" class="form-select form-select-sm" style="min-width: 260px;" onchange="this.form.submit()">
-      {% for r in runs %}
-      <option value="{{ r.id }}" {% if active_run and r.id == active_run.id %}selected{% endif %}>
-        Run #{{ r.id }} &mdash; {{ r.started_at|date:"d M Y H:i" }} ({{ r.get_status_display }})
-      </option>
-      {% empty %}
-      <option value="">No monitoring runs yet</option>
-      {% endfor %}
-    </select>
-  </form>
-  <div class="d-flex gap-2">
-    <a href="{% url 'monitoring:execution' business.id %}" class="btn btn-primary btn-sm"><i class="bi bi-play-fill me-1"></i>Start Monitoring Run</a>
-    <a href="{% url 'reports:list' business.id %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>Monthly Reports</a>
+<!-- 1. Focused Header Bar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div>
+    <h5 class="fw-bold mb-0">{{ business.name }}</h5>
+    <div class="small text-secondary">
+      {{ business.category }}{% if business.city %} &middot; {{ business.city }}{% endif %}
+      {% if active_run %}&middot; Latest check: {{ active_run.started_at|date:"d M Y" }}
+        {% if active_run.is_mock %}<span class="badge text-bg-warning text-dark ms-1">Simulated / Mock Run</span>{% endif %}
+      {% endif %}
+    </div>
   </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#runVisibilityModal">
+      <i class="bi bi-play-fill me-1"></i>Run Visibility Check
+    </button>
+    <a href="{% url 'growth:plan' business.id %}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-compass me-1"></i>Open Growth Plan
+    </a>
+  </div>
+</div>
+
+<!-- 2. Separated Data Sources Row (2 cards when GBP unavailable; 3 cards ONLY when GBP ready/mapped) -->
+<div class="row g-3 mb-4">
+  <!-- Card A: AI Answer Visibility -->
+  <div class="{% if show_gbp_card %}col-lg-4{% else %}col-lg-6{% endif %}">
+    <div class="card h-100 border-primary-subtle">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div class="fw-semibold text-primary"><i class="bi bi-stars me-1"></i>AI Answer Visibility</div>
+          <span class="badge text-bg-light border small">{{ enabled_ai_provider_names|default:"Google Gemini" }}</span>
+        </div>
+        {% if active_run and overall_metric %}
+          <div class="row g-2 text-center my-2">
+            <div class="col-4">
+              <div class="fs-4 fw-bold text-primary">{{ overall_metric.brand_mention_rate|fmt_pct }}</div>
+              <div class="text-secondary" style="font-size:0.74rem;">Brand Mentions</div>
+            </div>
+            <div class="col-4">
+              <div class="fs-4 fw-bold text-success">{{ overall_metric.website_citation_rate|fmt_pct }}</div>
+              <div class="text-secondary" style="font-size:0.74rem;">Website Cited</div>
+            </div>
+            <div class="col-4">
+              <div class="fs-4 fw-bold text-warning-emphasis">{{ overall_metric.recommendation_rate|fmt_pct }}</div>
+              <div class="text-secondary" style="font-size:0.74rem;">Recommended</div>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center small text-secondary pt-2 border-top">
+            <span>
+              Run #{{ active_run.id }} &middot; {{ active_run.started_at|date:"d M Y" }}
+              {% if deltas.wow_deltas.brand_mention_rate is not None %}
+                <span class="badge {% if deltas.wow_deltas.brand_mention_rate >= 0 %}text-bg-success{% else %}text-bg-danger{% endif %} ms-1">
+                  {{ deltas.wow_deltas.brand_mention_rate|fmt_delta }} WoW
+                </span>
+              {% endif %}
+            </span>
+            <a href="{% url 'dashboard:visibility' business.id %}" class="text-decoration-none fw-medium">Explore &rarr;</a>
+          </div>
+        {% else %}
+          <p class="small text-secondary mb-2">No visibility checks run yet. Review your questions and run your first check.</p>
+          <a href="{% url 'dashboard:visibility' business.id %}?tab=questions" class="btn btn-outline-primary btn-sm">Review Questions &amp; Run</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Card B: Google Search Performance -->
+  <div class="{% if show_gbp_card %}col-lg-4{% else %}col-lg-6{% endif %}">
+    <div class="card h-100 border-success-subtle">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div class="fw-semibold text-success"><i class="bi bi-google me-1"></i>Google Search Performance</div>
+          <span class="badge text-bg-light border small">Search Console</span>
+        </div>
+        {% if gsc_summary.connected %}
+          <div class="row g-2 my-2 small">
+            <div class="col-6 border-end">
+              <div class="text-secondary" style="font-size:0.72rem;">Traditional Google Search</div>
+              <div class="fs-5 fw-bold text-dark">{{ gsc_summary.organic.clicks }} <span class="fs-6 fw-normal text-secondary">clicks</span></div>
+              <div class="text-secondary">{{ gsc_summary.organic.impressions }} impressions{% if gsc_summary.organic.ctr is not None %} &middot; {{ gsc_summary.organic.ctr|fmt_pct }} CTR{% endif %}</div>
+            </div>
+            <div class="col-6">
+              <div class="text-secondary" style="font-size:0.72rem;">AI Overviews &amp; AI Mode</div>
+              <div class="fs-5 fw-bold text-info-emphasis">{{ gsc_summary.generative_ai.impressions }} <span class="fs-6 fw-normal text-secondary">impr.</span></div>
+              <div class="text-secondary">{{ gsc_summary.generative_ai.clicks }} clicks{% if gsc_summary.generative_ai.ctr is not None %} &middot; {{ gsc_summary.generative_ai.ctr|fmt_pct }} CTR{% endif %}</div>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center small text-secondary pt-2 border-top">
+            <span>
+              {% if gsc_summary.data_start_date %}{{ gsc_summary.data_start_date|date:"d M" }}–{{ gsc_summary.data_end_date|date:"d M Y" }}{% else %}Synced{% endif %}
+            </span>
+            <a href="{% url 'google_integrations:gsc_dashboard' business.id %}" class="text-decoration-none fw-medium">View Details &rarr;</a>
+          </div>
+        {% else %}
+          <p class="small text-secondary mb-2">
+            Optional: Connect Google Search Console to see organic search clicks, impressions, and Google AI Overviews &amp; AI Mode separately.
+          </p>
+          <a href="{% url 'google_integrations:connections' business.id %}" class="btn btn-outline-success btn-sm">Connect Search Console</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if show_gbp_card %}
+  <!-- Card C: Local Business Performance -->
+  <div class="col-lg-4">
+    <div class="card h-100 border-warning-subtle">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div class="fw-semibold text-warning-emphasis"><i class="bi bi-geo-alt me-1"></i>Local Business Performance</div>
+          <span class="badge text-bg-light border small">Business Profile</span>
+        </div>
+        {% if gbp_summary.connected %}
+          <div class="row g-2 text-center my-2">
+            <div class="col-4">
+              <div class="fs-5 fw-bold text-dark">{% if gbp_summary.total_impressions is not None %}{{ gbp_summary.total_impressions }}{% else %}—{% endif %}</div>
+              <div class="text-secondary" style="font-size:0.74rem;">Impressions</div>
+            </div>
+            <div class="col-4">
+              <div class="fs-5 fw-bold text-dark">{% if gbp_summary.website_clicks is not None %}{{ gbp_summary.website_clicks }}{% else %}—{% endif %}</div>
+              <div class="text-secondary" style="font-size:0.74rem;">Web Clicks</div>
+            </div>
+            <div class="col-4">
+              <div class="fs-5 fw-bold text-dark">{% if gbp_summary.call_clicks is not None %}{{ gbp_summary.call_clicks }}{% else %}—{% endif %}</div>
+              <div class="text-secondary" style="font-size:0.74rem;">Calls</div>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center small text-secondary pt-2 border-top">
+            <span>Completeness: {{ gbp_summary.completeness_score|default:0|floatformat:0 }}%</span>
+            <a href="{% url 'google_integrations:gbp_dashboard' business.id %}" class="text-decoration-none fw-medium">View Details &rarr;</a>
+          </div>
+        {% else %}
+          <p class="small text-secondary mb-2">Optional read-only connection for Google Search &amp; Maps performance.</p>
+          <a href="{% url 'google_integrations:connections' business.id %}" class="btn btn-outline-warning btn-sm">Connect Profile</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+<div class="small text-secondary mb-4" style="margin-top:-0.75rem; font-size:0.74rem;">
+  Each card measures a separate visibility source and is never blended into a single combined score.
 </div>
 
 {% if not active_run %}
-<div class="card text-center py-5">
-  <div class="card-body">
-    <i class="bi bi-activity fs-1 text-secondary"></i>
-    <h6 class="mt-3">No Monitoring Runs Recorded Yet</h6>
-    <p class="text-secondary small">Approve your GEO benchmark questions and trigger your first monitoring sweep to populate live database metrics.</p>
-    <a href="{% url 'prompts:list' business.id %}" class="btn btn-outline-primary btn-sm me-2">Configure Questions</a>
-    <a href="{% url 'monitoring:execution' business.id %}" class="btn btn-primary btn-sm">Run Monitoring Now</a>
+<!-- Guided First-Run Empty State -->
+<div class="card mb-4">
+  <div class="card-body p-4">
+    <h6 class="fw-semibold mb-3">Get started in 3 quick steps</h6>
+    <div class="row g-3 small">
+      <div class="col-md-4">
+        <div class="border rounded p-3 h-100">
+          <div class="fw-semibold mb-1"><span class="badge text-bg-primary me-1">1</span>Review Benchmark Questions</div>
+          <p class="text-secondary mb-2">Add or generate real customer questions for {{ business.name }}.</p>
+          <a href="{% url 'dashboard:visibility' business.id %}?tab=questions" class="btn btn-outline-primary btn-sm">Manage Questions</a>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="border rounded p-3 h-100">
+          <div class="fw-semibold mb-1"><span class="badge text-bg-primary me-1">2</span>Run First Visibility Check</div>
+          <p class="text-secondary mb-2">See when {{ enabled_ai_provider_names|default:"Google Gemini" }} mentions, recommends, or cites your website.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#runVisibilityModal">Run Check</button>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="border rounded p-3 h-100">
+          <div class="fw-semibold mb-1"><span class="badge text-bg-secondary me-1">3</span>Optional: Connect Google</div>
+          <p class="text-secondary mb-2">Connect Search Console to view organic &amp; AI Overviews data alongside AI answers.</p>
+          <a href="{% url 'google_integrations:connections' business.id %}" class="btn btn-outline-secondary btn-sm">Connect (Optional)</a>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 {% else %}
 
-<!-- KPI Cards -->
-<div class="row g-3 mb-4">
-  <div class="col-sm-6 col-xl-3">
-    <div class="kpi-card">
-      <div class="small text-secondary">Brand Mention Rate</div>
-      <div class="kpi-value text-primary mt-1">{{ overall_metric.brand_mention_rate|fmt_pct }}</div>
-      <div class="small text-secondary mt-1">
-        {{ overall_metric.brand_mention_num|default:0 }} / {{ overall_metric.brand_mention_den|default:0 }} valid responses
-        {% if deltas.wow_deltas.brand_mention_rate is not None %}
-          <span class="badge {% if deltas.wow_deltas.brand_mention_rate >= 0 %}text-bg-success{% else %}text-bg-danger{% endif %} ms-1" title="{{ deltas.previous_week_label }}">
-            WoW {{ deltas.wow_deltas.brand_mention_rate|fmt_delta }}
-          </span>
-        {% endif %}
-        {% if deltas.mom_deltas.brand_mention_rate is not None %}
-          <span class="badge {% if deltas.mom_deltas.brand_mention_rate >= 0 %}text-bg-success-subtle text-success border{% else %}text-bg-danger-subtle text-danger border{% endif %} ms-1" title="{{ deltas.mom_comparison_basis }} ({{ deltas.previous_month_label }})">
-            4w {{ deltas.mom_deltas.brand_mention_rate|fmt_delta }}
-          </span>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-  <div class="col-sm-6 col-xl-3">
-    <div class="kpi-card">
-      <div class="small text-secondary">Website Citation Rate</div>
-      <div class="kpi-value text-success mt-1">{{ overall_metric.website_citation_rate|fmt_pct }}</div>
-      <div class="small text-secondary mt-1">
-        {{ overall_metric.website_citation_num|default:0 }} / {{ overall_metric.website_citation_den|default:0 }} searchable responses
-        {% if deltas.wow_deltas.website_citation_rate is not None %}
-          <span class="badge {% if deltas.wow_deltas.website_citation_rate >= 0 %}text-bg-success{% else %}text-bg-danger{% endif %} ms-1" title="{{ deltas.previous_week_label }}">
-            WoW {{ deltas.wow_deltas.website_citation_rate|fmt_delta }}
-          </span>
-        {% endif %}
-        {% if deltas.mom_deltas.website_citation_rate is not None %}
-          <span class="badge {% if deltas.mom_deltas.website_citation_rate >= 0 %}text-bg-success-subtle text-success border{% else %}text-bg-danger-subtle text-danger border{% endif %} ms-1" title="{{ deltas.mom_comparison_basis }} ({{ deltas.previous_month_label }})">
-            4w {{ deltas.mom_deltas.website_citation_rate|fmt_delta }}
-          </span>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-  <div class="col-sm-6 col-xl-3">
-    <div class="kpi-card">
-      <div class="small text-secondary">Positive Recommendation Rate</div>
-      <div class="kpi-value text-warning mt-1">{{ overall_metric.recommendation_rate|fmt_pct }}</div>
-      <div class="small text-secondary mt-1">
-        {{ overall_metric.recommendation_num|default:0 }} / {{ overall_metric.recommendation_den|default:0 }} valid responses
-      </div>
-    </div>
-  </div>
-  <div class="col-sm-6 col-xl-3">
-    <div class="kpi-card">
-      <div class="small text-secondary">Competitor Share of Voice</div>
-      <div class="kpi-value text-dark mt-1">{{ overall_metric.share_of_voice_rate|fmt_pct }}</div>
-      <div class="small text-secondary mt-1">
-        {{ overall_metric.share_of_voice_num|default:0 }} / {{ overall_metric.share_of_voice_den|default:0 }} tracked mentions
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Execution Health Strip -->
-<div class="row g-3 mb-4 small">
-  <div class="col-md-3">
-    <div class="card"><div class="card-body py-2 px-3 d-flex justify-content-between">
-      <span class="text-secondary">Successful Responses</span>
-      <strong class="text-success">{{ active_run.completed_executions }} / {{ active_run.planned_executions }}</strong>
-    </div></div>
-  </div>
-  <div class="col-md-3">
-    <div class="card"><div class="card-body py-2 px-3 d-flex justify-content-between">
-      <span class="text-secondary">Failed Executions</span>
-      <strong class="{% if active_run.failed_executions %}text-danger{% else %}text-secondary{% endif %}">{{ active_run.failed_executions }}</strong>
-    </div></div>
-  </div>
-  <div class="col-md-3">
-    <div class="card"><div class="card-body py-2 px-3 d-flex justify-content-between">
-      <span class="text-secondary">Last Execution</span>
-      <strong>{{ active_run.completed_at|default:active_run.started_at|date:"d M Y H:i" }}</strong>
-    </div></div>
-  </div>
-  <div class="col-md-3">
-    <div class="card"><div class="card-body py-2 px-3 d-flex justify-content-between">
-      <span class="text-secondary">Next Scheduled Run</span>
-      <strong>{% if schedule and schedule.is_enabled and schedule.next_run_at %}{{ schedule.next_run_at|date:"d M Y H:i" }}{% else %}Not scheduled{% endif %}</strong>
-    </div></div>
-  </div>
-</div>
-
-<!-- Platform Comparison: OpenAI vs Gemini -->
-<div class="row g-3 mb-4">
-  <div class="col-lg-6">
-    <div class="card h-100">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">OpenAI Performance</span>
-        <span class="badge badge-openai">Responses API &bull; web_search</span>
-      </div>
-      <div class="card-body">
-        {% if openai_metric %}
-        <div class="row text-center g-2">
-          <div class="col-3"><div class="small text-secondary">Mention</div><div class="fs-5 fw-bold">{{ openai_metric.brand_mention_rate|fmt_pct }}</div><div class="small text-muted">{{ openai_metric.brand_mention_num }}/{{ openai_metric.brand_mention_den }}</div></div>
-          <div class="col-3"><div class="small text-secondary">Citation</div><div class="fs-5 fw-bold">{{ openai_metric.website_citation_rate|fmt_pct }}</div><div class="small text-muted">{{ openai_metric.website_citation_num }}/{{ openai_metric.website_citation_den }}</div></div>
-          <div class="col-3"><div class="small text-secondary">Recommend</div><div class="fs-5 fw-bold">{{ openai_metric.recommendation_rate|fmt_pct }}</div><div class="small text-muted">{{ openai_metric.recommendation_num }}/{{ openai_metric.recommendation_den }}</div></div>
-          <div class="col-3"><div class="small text-secondary">SoV</div><div class="fs-5 fw-bold">{{ openai_metric.share_of_voice_rate|fmt_pct }}</div><div class="small text-muted">{{ openai_metric.share_of_voice_num }}/{{ openai_metric.share_of_voice_den }}</div></div>
-        </div>
-        {% else %}
-        <p class="text-secondary small mb-0">No OpenAI executions recorded for this run.</p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-6">
-    <div class="card h-100">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">Gemini Performance</span>
-        <span class="badge badge-gemini">google-genai &bull; Google Search Grounding</span>
-      </div>
-      <div class="card-body">
-        {% if gemini_metric %}
-        <div class="row text-center g-2">
-          <div class="col-3"><div class="small text-secondary">Mention</div><div class="fs-5 fw-bold">{{ gemini_metric.brand_mention_rate|fmt_pct }}</div><div class="small text-muted">{{ gemini_metric.brand_mention_num }}/{{ gemini_metric.brand_mention_den }}</div></div>
-          <div class="col-3"><div class="small text-secondary">Citation</div><div class="fs-5 fw-bold">{{ gemini_metric.website_citation_rate|fmt_pct }}</div><div class="small text-muted">{{ gemini_metric.website_citation_num }}/{{ gemini_metric.website_citation_den }}</div></div>
-          <div class="col-3"><div class="small text-secondary">Recommend</div><div class="fs-5 fw-bold">{{ gemini_metric.recommendation_rate|fmt_pct }}</div><div class="small text-muted">{{ gemini_metric.recommendation_num }}/{{ gemini_metric.recommendation_den }}</div></div>
-          <div class="col-3"><div class="small text-secondary">SoV</div><div class="fs-5 fw-bold">{{ gemini_metric.share_of_voice_rate|fmt_pct }}</div><div class="small text-muted">{{ gemini_metric.share_of_voice_num }}/{{ gemini_metric.share_of_voice_den }}</div></div>
-        </div>
-        {% else %}
-        <p class="text-secondary small mb-0">No Gemini executions recorded for this run.</p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Historical Trend Charts -->
-<div class="row g-3 mb-4">
-  <div class="col-lg-7">
-    <div class="card">
-      <div class="card-header bg-white fw-semibold">Historical AI Visibility Trend</div>
-      <div class="card-body" style="height: 280px;">
-        <canvas id="visibilityTrendChart"></canvas>
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-5">
-    <div class="card">
-      <div class="card-header bg-white fw-semibold">OpenAI vs Gemini Mention Trend</div>
-      <div class="card-body" style="height: 280px;">
-        <canvas id="platformTrendChart"></canvas>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Question-Wise Matrix -->
+<!-- 3. Single Visibility Trend Chart -->
 <div class="card mb-4">
   <div class="card-header bg-white d-flex justify-content-between align-items-center">
-    <span class="fw-semibold">Question-Wise AI Visibility Matrix</span>
-    <span class="small text-secondary">Click any question to inspect complete AI answers, citations &amp; detection evidence</span>
+    <span class="fw-semibold">AI Visibility Trend Over Time</span>
+    <a href="{% url 'dashboard:visibility' business.id %}?tab=schedule" class="small text-decoration-none">View Full History &rarr;</a>
   </div>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0 small">
-      <thead class="table-light">
-        <tr>
-          <th>Benchmark Question</th>
-          <th class="text-center">OpenAI Mention</th>
-          <th class="text-center">OpenAI Citation</th>
-          <th class="text-center">Gemini Mention</th>
-          <th class="text-center">Gemini Citation</th>
-          <th class="text-end">Inspect</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in question_matrix %}
-        <tr>
-          <td>
-            <div class="fw-medium">{{ row.question }}</div>
-            <span class="badge text-bg-light border">{{ row.category }}</span>
-          </td>
-          <td class="text-center">
-            {% if row.openai %}
-              {% if row.openai.status != 'success' %}
-                <span class="badge text-bg-danger">Failed</span>
-              {% elif row.openai.recommended %}
-                <span class="badge text-bg-success">Recommended{% if row.openai.position and row.openai.position_type == 'explicit_rank' %} #{{ row.openai.position }}{% endif %}</span>
-              {% elif row.openai.mentioned %}
-                <span class="badge text-bg-info text-dark">Mentioned ({{ row.openai.sentiment }})</span>
-              {% else %}
-                <span class="badge text-bg-light text-secondary border">Not Mentioned</span>
-              {% endif %}
-            {% else %}—{% endif %}
-          </td>
-          <td class="text-center">
-            {% if row.openai and row.openai.status == 'success' %}
-              {% if row.openai.cited %}<span class="badge text-bg-success">Cited</span>{% else %}<span class="text-secondary">No</span>{% endif %}
-            {% else %}—{% endif %}
-          </td>
-          <td class="text-center">
-            {% if row.gemini %}
-              {% if row.gemini.status != 'success' %}
-                <span class="badge text-bg-danger">Failed</span>
-              {% elif row.gemini.recommended %}
-                <span class="badge text-bg-success">Recommended{% if row.gemini.position and row.gemini.position_type == 'explicit_rank' %} #{{ row.gemini.position }}{% endif %}</span>
-              {% elif row.gemini.mentioned %}
-                <span class="badge text-bg-info text-dark">Mentioned ({{ row.gemini.sentiment }})</span>
-              {% else %}
-                <span class="badge text-bg-light text-secondary border">Not Mentioned</span>
-              {% endif %}
-            {% else %}—{% endif %}
-          </td>
-          <td class="text-center">
-            {% if row.gemini and row.gemini.status == 'success' %}
-              {% if row.gemini.cited %}<span class="badge text-bg-success">Cited</span>{% else %}<span class="text-secondary">No</span>{% endif %}
-            {% else %}—{% endif %}
-          </td>
-          <td class="text-end">
-            {% if row.prompt_id %}
-              <a href="{% url 'dashboard:question_detail' business.id active_run.id row.prompt_id %}" class="btn btn-outline-primary btn-sm">Inspect</a>
-            {% elif row.openai %}
-              <a href="{% url 'dashboard:question_detail' business.id active_run.id row.openai.execution_id %}" class="btn btn-outline-primary btn-sm">Inspect</a>
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  <div class="card-body" style="height: 260px;">
+    {% if chart_payload.labels %}
+      <canvas id="visibilityTrendChart"></canvas>
+    {% else %}
+      <div class="text-center text-secondary small py-5">Trend chart appears once historical monitoring access is enabled and multiple checks are recorded.</div>
+    {% endif %}
   </div>
 </div>
-
-<!-- Competitor & Citation Snapshots -->
-<div class="row g-4">
-  <div class="col-lg-6">
-    <div class="card h-100">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">Top Tracked Competitors</span>
-        <a href="{% url 'dashboard:competitors' business.id %}" class="small text-decoration-none">Full Competitor Analytics &rarr;</a>
-      </div>
-      <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0 small">
-          <thead class="table-light">
-            <tr><th>Competitor</th><th class="text-end">Mention Rate</th><th class="text-end">Recommend Rate</th><th class="text-end">SoV</th></tr>
-          </thead>
-          <tbody>
-            {% for c in competitor_summary %}
-            <tr>
-              <td class="fw-medium">{{ c.name }}</td>
-              <td class="text-end">{{ c.mention_rate|fmt_pct }}</td>
-              <td class="text-end">{{ c.recommendation_rate|fmt_pct }}</td>
-              <td class="text-end">{{ c.share_of_voice|fmt_pct }}</td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="4" class="text-center text-secondary py-3">No competitors tracked yet.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-6">
-    <div class="card h-100">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">Citation Breakdown (Active Run)</span>
-        <a href="{% url 'dashboard:citations' business.id %}" class="small text-decoration-none">Full Citation Analysis &rarr;</a>
-      </div>
-      <div class="card-body">
-        <div class="row text-center g-3 mb-3">
-          <div class="col-4"><div class="p-3 bg-light rounded"><div class="small text-secondary">Customer Site</div><div class="fs-4 fw-bold text-success">{{ citation_breakdown.customer }}</div></div></div>
-          <div class="col-4"><div class="p-3 bg-light rounded"><div class="small text-secondary">Competitor Sites</div><div class="fs-4 fw-bold text-warning">{{ citation_breakdown.competitor }}</div></div></div>
-          <div class="col-4"><div class="p-3 bg-light rounded"><div class="small text-secondary">External Sources</div><div class="fs-4 fw-bold text-primary">{{ citation_breakdown.external }}</div></div></div>
-        </div>
-        {% if gap_questions %}
-        <div class="small fw-semibold mb-1">Top Competitor Gap Questions (Business Absent):</div>
-        <ul class="small text-secondary mb-0">
-          {% for g in gap_questions %}
-          <li>{{ g.prompt_text }} <span class="text-dark">({{ g.competitors|join:", " }})</span></li>
-          {% endfor %}
-        </ul>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-</div>
-
 {{ chart_payload|json_script:"dashboardChartPayload" }}
 {% endif %}
+
+<!-- 4. Independent Growth Progress & Top 3 Recommended Actions Section -->
+<div class="card">
+  <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <span class="fw-semibold"><i class="bi bi-compass text-primary me-1"></i>Growth Progress &amp; Top 3 Recommended Actions</span>
+      <span class="small text-secondary ms-2">
+        {{ growth_counts.open_targets }} goal(s) &middot; {{ growth_counts.active_tasks }} active task(s) &middot; {{ growth_counts.completed_tasks }} completed
+      </span>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{% url 'growth:progress' business.id %}" class="btn btn-outline-secondary btn-sm">Progress</a>
+      <a href="{% url 'growth:plan' business.id %}" class="btn btn-outline-primary btn-sm">Open Full Growth Plan</a>
+    </div>
+  </div>
+  <div class="card-body">
+    {% if top_tasks %}
+      <div class="list-group list-group-flush">
+        {% for t in top_tasks %}
+        <div class="list-group-item px-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <div class="fw-semibold small">
+              {{ t.title }}
+              <span class="badge {% if t.priority == 'high' %}text-bg-danger{% elif t.priority == 'medium' %}text-bg-warning text-dark{% else %}text-bg-light text-dark border{% endif %} ms-1">{{ t.get_priority_display }}</span>
+            </div>
+            <div class="text-secondary" style="font-size:0.78rem;">Source: {{ t.get_data_source_display }} &middot; {{ t.get_category_display }}</div>
+          </div>
+          <a href="{% url 'growth:task_detail' business.id t.id %}" class="btn btn-outline-primary btn-sm">Open Task</a>
+        </div>
+        {% endfor %}
+      </div>
+    {% elif top_opportunities %}
+      <div class="list-group list-group-flush">
+        {% for opp in top_opportunities %}
+        <div class="list-group-item px-0 small">
+          <i class="bi bi-lightbulb text-warning me-2"></i>{{ opp }}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="mt-3">
+        <a href="{% url 'growth:plan' business.id %}" class="btn btn-primary btn-sm">Generate 30-Day Action Plan</a>
+      </div>
+    {% else %}
+      <p class="small text-secondary mb-2">Run a visibility check or connect Google Search Console to generate evidence-backed recommended actions.</p>
+      <a href="{% url 'growth:plan' business.id %}" class="btn btn-outline-primary btn-sm">Open Growth Plan</a>
+    {% endif %}
+  </div>
+</div>
+
+{% include "components/run_visibility_modal.html" %}
 {% endif %}
 {% endblock %}

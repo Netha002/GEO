@@ -1,0 +1,14 @@
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link {% if request.resolver_match.url_name == 'ai_provider_management' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_provider_management' %}">Providers</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if 'ai_credits' in request.resolver_match.url_name %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_credits' %}">AI Answer Credits</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if 'ai_usage' in request.resolver_match.url_name and request.resolver_match.url_name != 'ai_usage_budgets' and request.resolver_match.url_name != 'ai_usage_pricing' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_usage' %}">Usage &amp; Costs</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if request.resolver_match.url_name == 'ai_usage_budgets' or request.resolver_match.url_name == 'ai_usage_pricing' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_usage_budgets' %}">Budgets &amp; Pricing</a>
+  </li>
+</ul>

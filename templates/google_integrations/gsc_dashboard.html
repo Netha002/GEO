@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% load geo_extras %}
+{% block title %}Google Insights | {{ business.name }}{% endblock %}
+{% block page_title %}Google Insights &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link active fw-semibold" href="{% url 'google_integrations:gsc_dashboard' business.id %}"><i class="bi bi-google me-1"></i>Google Search</a>
+  </li>
+  {% if show_gbp_nav %}
+  <li class="nav-item">
+    <a class="nav-link" href="{% url 'google_integrations:gbp_dashboard' business.id %}"><i class="bi bi-geo-alt me-1"></i>Local Business Profile</a>
+  </li>
+  {% endif %}
+  <li class="nav-item">
+    <a class="nav-link" href="{% url 'google_integrations:connections' business.id %}"><i class="bi bi-plug me-1"></i>Connections</a>
+  </li>
+</ul>
+
+{% if not summary.connected %}
+<div class="card text-center py-5">
+  <div class="card-body">
+    <i class="bi bi-google fs-1 text-primary"></i>
+    <h5 class="mt-3">Connect Google Search Console</h5>
+    <p class="small text-secondary mx-auto" style="max-width: 520px;">
+      View organic clicks, impressions, CTR, average position, top queries/pages, and Google Search AI Overviews &amp; AI Mode performance alongside your Gemini monitoring results.
+      Optional &amp; read-only &mdash; consumes 0 AI Answer Credits.
+    </p>
+    <a href="{% url 'google_integrations:connections' business.id %}" class="btn btn-primary btn-sm">Go to Google Connections</a>
+  </div>
+</div>
+{% else %}
+
+<!-- Source & Freshness Header -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div class="small">
+    <span class="badge text-bg-primary me-1">Source: Google Search Console</span>
+    <strong>{{ summary.site_url }}</strong>
+    {% if summary.data_start_date and summary.data_end_date %}
+      &middot; Range: {{ summary.data_start_date|date:"d M Y" }} &ndash; {{ summary.data_end_date|date:"d M Y" }}
+    {% endif %}
+    &middot; Last Sync: {% if summary.last_synced_at %}{{ summary.last_synced_at|date:"d M Y H:i" }}{% else %}Never{% endif %}
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    {% if gsc_ready %}
+    <form method="post" action="{% url 'google_integrations:gsc_sync' business.id %}">
+      {% csrf_token %}
+      <input type="hidden" name="business_id" value="{{ business.id }}">
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Sync Now</button>
+    </form>
+    {% else %}
+    <span class="badge text-bg-warning text-dark">Sync paused &mdash; historical data preserved</span>
+    {% endif %}
+    <a href="{% url 'google_integrations:connections' business.id %}" class="btn btn-outline-secondary btn-sm">Manage Connection</a>
+  </div>
+</div>
+
+{% if summary.last_sync_error %}
+<div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i>{{ summary.last_sync_error }}</div>
+{% endif %}
+
+<!-- SECTION 1: ORGANIC SEARCH -->
+<h6 class="fw-bold mb-2"><i class="bi bi-search text-primary me-1"></i>Organic Search Overview <span class="badge text-bg-light border fw-normal ms-1">Traditional Google Search</span></h6>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Clicks</div><div class="kpi-value text-primary mt-1">{{ summary.organic.clicks }}</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Impressions</div><div class="kpi-value text-dark mt-1">{{ summary.organic.impressions }}</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">CTR</div><div class="kpi-value text-success mt-1">{% if summary.organic.ctr is not None %}{{ summary.organic.ctr|fmt_pct }}{% else %}N/A{% endif %}</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Avg Position</div><div class="kpi-value text-warning mt-1">{% if summary.organic.avg_position is not None %}{{ summary.organic.avg_position|floatformat:1 }}{% else %}N/A{% endif %}</div></div></div>
+</div>
+
+{% if summary.organic.has_data %}
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold small">Organic Search Daily Clicks &amp; Impressions</div>
+  <div class="card-body" style="height: 240px;"><canvas id="gscOrganicChart"></canvas></div>
+</div>
+{% else %}
+<div class="alert alert-light border small mb-4">No organic search metrics returned for this date range yet. Click <strong>Sync Now</strong> to refresh.</div>
+{% endif %}
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold small">Top Organic Queries</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+          <thead class="table-light"><tr><th>Query</th><th class="text-end">Clicks</th><th class="text-end">Impr.</th><th class="text-end">CTR</th><th class="text-end">Pos.</th></tr></thead>
+          <tbody>
+            {% for q in summary.top_queries %}
+            <tr>
+              <td class="text-truncate" style="max-width: 240px;">{{ q.dimension_value }}</td>
+              <td class="text-end">{{ q.clicks }}</td>
+              <td class="text-end">{{ q.impressions }}</td>
+              <td class="text-end">{{ q.ctr|fmt_pct }}</td>
+              <td class="text-end">{% if q.avg_position is not None %}{{ q.avg_position|floatformat:1 }}{% else %}N/A{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No queries returned (Search Console omits anonymized or low-volume queries).</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold small">Top Organic Landing Pages</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+          <thead class="table-light"><tr><th>Page</th><th class="text-end">Clicks</th><th class="text-end">Impr.</th><th class="text-end">CTR</th><th class="text-end">Pos.</th></tr></thead>
+          <tbody>
+            {% for p in summary.top_pages %}
+            <tr>
+              <td class="text-truncate" style="max-width: 240px;" title="{{ p.dimension_value }}">{{ p.dimension_value }}</td>
+              <td class="text-end">{{ p.clicks }}</td>
+              <td class="text-end">{{ p.impressions }}</td>
+              <td class="text-end">{{ p.ctr|fmt_pct }}</td>
+              <td class="text-end">{% if p.avg_position is not None %}{{ p.avg_position|floatformat:1 }}{% else %}N/A{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No landing pages returned for this window.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<details class="mb-4">
+  <summary class="small fw-semibold text-primary mb-2" style="cursor:pointer;">View Country &amp; Device Breakdown (Traditional Search)</summary>
+  <div class="row g-4 mt-1">
+  <div class="col-lg-6">
+    <div class="card"><div class="card-header bg-white fw-semibold small">Organic Performance by Country</div>
+      <div class="table-responsive"><table class="table table-sm mb-0 small">
+        <thead class="table-light"><tr><th>Country</th><th class="text-end">Clicks</th><th class="text-end">Impr.</th><th class="text-end">CTR</th></tr></thead>
+        <tbody>{% for r in summary.organic_countries %}<tr><td>{{ r.dimension_value|upper }}</td><td class="text-end">{{ r.clicks }}</td><td class="text-end">{{ r.impressions }}</td><td class="text-end">{{ r.ctr|fmt_pct }}</td></tr>{% empty %}<tr><td colspan="4" class="text-center text-secondary py-2">No data</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card"><div class="card-header bg-white fw-semibold small">Organic Performance by Device</div>
+      <div class="table-responsive"><table class="table table-sm mb-0 small">
+        <thead class="table-light"><tr><th>Device</th><th class="text-end">Clicks</th><th class="text-end">Impr.</th><th class="text-end">CTR</th></tr></thead>
+        <tbody>{% for r in summary.organic_devices %}<tr><td>{{ r.dimension_value|title }}</td><td class="text-end">{{ r.clicks }}</td><td class="text-end">{{ r.impressions }}</td><td class="text-end">{{ r.ctr|fmt_pct }}</td></tr>{% empty %}<tr><td colspan="4" class="text-center text-secondary py-2">No data</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+  </div>
+</details>
+
+<!-- SECTION 2: GENERATIVE AI SEARCH (SEPARATED!) -->
+<hr class="my-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+  <h6 class="fw-bold mb-0"><i class="bi bi-stars text-info me-1"></i>Google AI Overviews &amp; AI Mode <span class="badge text-bg-info text-dark fw-normal ms-1">Google AI Overviews &amp; AI Mode</span></h6>
+  <span class="small text-secondary">Separate from standalone Gemini app monitoring</span>
+</div>
+<div class="alert alert-light border small mb-3">
+  This section shows Google Search generative AI features (AI Overviews and AI Mode) from Search Console.
+  Google does <strong>not</strong> provide search queries or average position for this scope. It does <strong>not</strong> measure standalone Gemini app visibility.
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-4"><div class="kpi-card"><div class="small text-secondary">AI Search Impressions</div><div class="kpi-value text-primary mt-1">{{ summary.generative_ai.impressions }}</div></div></div>
+  <div class="col-4"><div class="kpi-card"><div class="small text-secondary">AI Search Clicks</div><div class="kpi-value text-success mt-1">{{ summary.generative_ai.clicks }}</div></div></div>
+  <div class="col-4"><div class="kpi-card"><div class="small text-secondary">AI Search CTR</div><div class="kpi-value text-dark mt-1">{% if summary.generative_ai.ctr is not None %}{{ summary.generative_ai.ctr|fmt_pct }}{% else %}N/A{% endif %}</div></div></div>
+</div>
+
+{% if summary.generative_ai.has_data %}
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold small">Linked Pages in Google AI Overviews &amp; AI Mode</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead class="table-light"><tr><th>Linked Page</th><th class="text-end">Clicks</th><th class="text-end">Impressions</th><th class="text-end">CTR</th></tr></thead>
+      <tbody>
+        {% for p in summary.genai_pages %}
+        <tr><td class="text-truncate" style="max-width: 420px;">{{ p.dimension_value }}</td><td class="text-end">{{ p.clicks }}</td><td class="text-end">{{ p.impressions }}</td><td class="text-end">{{ p.ctr|fmt_pct }}</td></tr>
+        {% empty %}
+        <tr><td colspan="4" class="text-center text-secondary py-2">No linked pages returned for this window.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card"><div class="card-header bg-white fw-semibold small">AI Search by Country</div>
+      <div class="table-responsive"><table class="table table-sm mb-0 small">
+        <thead class="table-light"><tr><th>Country</th><th class="text-end">Clicks</th><th class="text-end">Impr.</th><th class="text-end">CTR</th></tr></thead>
+        <tbody>{% for r in summary.genai_countries %}<tr><td>{{ r.dimension_value|upper }}</td><td class="text-end">{{ r.clicks }}</td><td class="text-end">{{ r.impressions }}</td><td class="text-end">{{ r.ctr|fmt_pct }}</td></tr>{% empty %}<tr><td colspan="4" class="text-center text-secondary py-2">No data</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card"><div class="card-header bg-white fw-semibold small">AI Search by Device</div>
+      <div class="table-responsive"><table class="table table-sm mb-0 small">
+        <thead class="table-light"><tr><th>Device</th><th class="text-end">Clicks</th><th class="text-end">Impr.</th><th class="text-end">CTR</th></tr></thead>
+        <tbody>{% for r in summary.genai_devices %}<tr><td>{{ r.dimension_value|title }}</td><td class="text-end">{{ r.clicks }}</td><td class="text-end">{{ r.impressions }}</td><td class="text-end">{{ r.ctr|fmt_pct }}</td></tr>{% empty %}<tr><td colspan="4" class="text-center text-secondary py-2">No data</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-light border small mb-4">{{ summary.genai_note|default:"No Google Search generative AI data returned for this property/date range." }}</div>
+{% endif %}
+
+<div class="small text-secondary">
+  <strong>Data Limitations:</strong> Search Console returns top rows rather than exhaustive history, omits anonymized queries, and typically lags 2–3 days for recent dates.
+</div>
+
+{{ chart_payload|json_script:"gscChartPayload" }}
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+  const el = document.getElementById("gscOrganicChart");
+  const script = document.getElementById("gscChartPayload");
+  if (!el || !script || !window.Chart) return;
+  const d = JSON.parse(script.textContent || "{}");
+  if (!d.organic_labels || !d.organic_labels.length) return;
+  new Chart(el, {
+    type: "line",
+    data: {
+      labels: d.organic_labels,
+      datasets: [
+        { label: "Organic Clicks", data: d.organic_clicks, borderColor: "#2563eb", yAxisID: "y", tension: 0.25 },
+        { label: "Organic Impressions", data: d.organic_impressions, borderColor: "#94a3b8", yAxisID: "y1", tension: 0.25 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        y: { type: "linear", position: "left", beginAtZero: true },
+        y1: { type: "linear", position: "right", beginAtZero: true, grid: { drawOnChartArea: false } }
+      },
+      plugins: { legend: { position: "bottom" } }
+    }
+  });
+})();
+</script>
+{% endblock %}

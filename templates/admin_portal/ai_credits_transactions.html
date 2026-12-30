@@ -1,0 +1,105 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Credit Transactions | Admin Portal{% endblock %}
+{% block page_title %}AI Answer Credit Transaction History{% endblock %}
+{% block content %}
+{% include "admin_portal/ai_credits_nav.html" %}
+
+<form method="get" class="card card-body mb-3 py-2">
+  <div class="row g-2 align-items-end small">
+    <div class="col-md-3">
+      <label class="form-label mb-1">Search</label>
+      <input type="text" name="q" value="{{ q }}" placeholder="Email, reason, model, key..." class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label mb-1">Customer</label>
+      <select name="customer" class="form-select form-select-sm">
+        <option value="">All Customers</option>
+        {% for c in customers %}<option value="{{ c.id }}" {% if customer_id == c.id|stringformat:'s' %}selected{% endif %}>{{ c.email }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label mb-1">Business</label>
+      <select name="business" class="form-select form-select-sm">
+        <option value="">All Businesses</option>
+        {% for b in businesses %}<option value="{{ b.id }}" {% if business_id == b.id|stringformat:'s' %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label mb-1">Type</label>
+      <select name="type" class="form-select form-select-sm">
+        <option value="">All Types</option>
+        {% for val, lbl in tx_types %}<option value="{{ val }}" {% if tx_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-1">
+      <label class="form-label mb-1">From</label>
+      <input type="date" name="start_date" value="{{ start_date }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-1">
+      <label class="form-label mb-1">To</label>
+      <input type="date" name="end_date" value="{{ end_date }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-1">
+      <button type="submit" class="btn btn-primary btn-sm w-100">Apply</button>
+    </div>
+  </div>
+  <div class="d-flex justify-content-between align-items-center mt-2 small">
+    <div class="d-flex align-items-center gap-2">
+      <label class="text-secondary">Sort:</label>
+      <select name="sort" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+        <option value="-created_at" {% if sort == '-created_at' %}selected{% endif %}>Newest First</option>
+        <option value="created_at" {% if sort == 'created_at' %}selected{% endif %}>Oldest First</option>
+        <option value="-credit_amount" {% if sort == '-credit_amount' %}selected{% endif %}>Highest Amount</option>
+        <option value="credit_amount" {% if sort == 'credit_amount' %}selected{% endif %}>Lowest Amount</option>
+      </select>
+    </div>
+    <a href="{% url 'admin_portal:ai_credits_transactions' %}" class="text-secondary">Reset Filters</a>
+  </div>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Timestamp</th>
+          <th>Customer</th>
+          <th>Business / Scope</th>
+          <th>Type</th>
+          <th>Run / Provider</th>
+          <th class="text-end">Amount</th>
+          <th class="text-end">Prev Avail</th>
+          <th class="text-end">New Avail</th>
+          <th>Reason / Actor</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in page_obj %}
+        <tr>
+          <td class="text-nowrap">{{ tx.created_at|date:"d M Y H:i" }}</td>
+          <td>{{ tx.customer.email }}</td>
+          <td>{{ tx.business_name_snapshot|default:"Account-Wide" }}</td>
+          <td><span class="badge text-bg-light border">{{ tx.get_transaction_type_display }}</span></td>
+          <td>
+            {% if tx.monitoring_run_id %}
+              <a href="{% url 'admin_portal:monitoring_run_detail' tx.monitoring_run_id %}">Run #{{ tx.monitoring_run_id }}</a>
+            {% else %}—{% endif %}
+            {% if tx.provider %}<div class="text-muted" style="font-size:0.72rem;">{{ tx.provider|upper }}{% if tx.model_identifier %} &bull; {{ tx.model_identifier }}{% endif %}</div>{% endif %}
+          </td>
+          <td class="text-end fw-semibold {% if tx.credit_amount < 0 %}text-danger{% elif tx.credit_amount > 0 %}text-success{% endif %}">{{ tx.credit_amount }}</td>
+          <td class="text-end text-muted">{{ tx.previous_balance }}</td>
+          <td class="text-end fw-medium">{{ tx.resulting_balance }}</td>
+          <td style="max-width: 280px;">
+            <div>{{ tx.reason }}</div>
+            {% if tx.actor %}<small class="text-secondary">By: {{ tx.actor.username }}</small>{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-secondary py-4">No credit ledger transactions found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "components/pagination.html" %}
+{% endblock %}

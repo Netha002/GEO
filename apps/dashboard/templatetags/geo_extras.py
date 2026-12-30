@@ -162,3 +162,16 @@ def get_item(mapping, key):
     if isinstance(mapping, dict):
         return mapping.get(key)
     return None
+
+
+@register.simple_tag(takes_context=True)
+def query_replace(context, **kwargs):
+    """Preserve all active GET query parameters while updating specified keys (e.g. page)."""
+    request = context.get("request")
+    params = request.GET.copy() if request is not None else {}
+    for key, val in kwargs.items():
+        if val is None or val == "":
+            params.pop(key, None)
+        else:
+            params[key] = str(val)
+    return params.urlencode() if hasattr(params, "urlencode") else ""

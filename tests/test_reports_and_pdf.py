@@ -3,6 +3,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.monitoring.models import AIProviderSetting
 from apps.monitoring.services.monitoring_orchestrator import (
     create_monitoring_run,
     run_monitoring_synchronously,
@@ -13,6 +14,7 @@ from apps.reports.services.pdf_generator import generate_monthly_pdf_report
 
 @pytest.mark.django_db
 def test_monthly_report_pdf_generation_and_tenant_download_protection(client, customer_a, customer_b, business_a, tmp_path, settings):
+    AIProviderSetting.objects.update_or_create(provider="openai", defaults={"is_enabled": True})
     settings.MEDIA_ROOT = tmp_path
     run = create_monitoring_run(business=business_a, triggered_by=customer_a, platforms=["openai", "gemini"])
     run_monitoring_synchronously(run, provider_mode="mock")

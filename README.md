@@ -1,651 +1,368 @@
 # GEO Intelligence Platform
 
-A **student-friendly, full-stack SaaS web application** built with **Python 3.13, Django 5.2, PostgreSQL, Redis, Celery, OpenAI, and Google Gemini** that helps businesses monitor and measure how AI search assistants mention, recommend, and cite their brand.
+A multi-tenant **Generative Engine Optimization (GEO)** SaaS web application built with **Python 3.13, Django 5.2, PostgreSQL, Redis, Celery, Google Gemini, OpenAI, and optional Google Search Console / Business Profile integrations** that helps businesses monitor, understand, and improve their visibility across AI-generated answers and Google Search.
 
-> **Important Measurement Disclosure:** This platform performs **controlled, API-based monitoring** on customer-approved benchmark questions using the OpenAI Responses API (`web_search`) and Google Gemini API (`google-genai` Google Search grounding). It does **not** access private ChatGPT or Gemini user conversations and does **not** measure global real-world user impressions.
+> **Important Measurement Disclosure:** AI visibility monitoring performs **controlled, API-based checks** on customer-configured benchmark questions using Google Gemini (`google-genai` Google Search grounding) and, when enabled by Admin, OpenAI Responses API (`web_search`). It does **not** access private end-user Gemini or ChatGPT conversations and does **not** measure global real-world prompt volume.
 
 ---
 
 ## Table of Contents
 
-1. [Project Introduction](#1-project-introduction)
-2. [How the Application Works](#2-how-the-application-works)
-3. [Implemented Modules & Functionality](#3-implemented-modules--functionality)
-4. [Technology Stack](#4-technology-stack)
-5. [Project Folder Structure](#5-project-folder-structure)
-6. [Complete Local Setup Guide (Windows & VS Code)](#6-complete-local-setup-guide-windows--vs-code)
-   - [Prerequisites](#prerequisites)
-   - [Step 1 – Clone the Repository](#step-1--clone-the-repository)
-   - [Step 2 – Create a Python Virtual Environment](#step-2--create-a-python-virtual-environment)
-   - [Step 3 – Install Dependencies](#step-3--install-dependencies)
-   - [Step 4 – Configure Environment Variables](#step-4--configure-environment-variables)
-   - [Step 5 – Set Up PostgreSQL](#step-5--set-up-postgresql)
-   - [Step 6 – Set Up Redis](#step-6--set-up-redis)
-   - [Step 7 – Run Database Migrations](#step-7--run-database-migrations)
-   - [Step 8 – Create the Initial Admin Account](#step-8--create-the-initial-admin-account)
-   - [Step 9 – Run the Django Development Server](#step-9--run-the-django-development-server)
-   - [Step 10 – Start Celery Worker and Celery Beat](#step-10--start-celery-worker-and-celery-beat)
-   - [Step 11 – PDF Generation and Email Configuration](#step-11--pdf-generation-and-email-configuration)
-   - [Step 12 – Run Automated Tests](#step-12--run-automated-tests)
-   - [Step 13 – Troubleshooting](#step-13--troubleshooting)
-7. [Alternative Setup: Docker Compose](#7-alternative-setup-docker-compose)
-8. [Student Learning Guide](#8-student-learning-guide)
-9. [Architecture & Security Rules](#9-architecture--security-rules)
+- [1. Project Overview](#1-project-overview)
+- [2. Features and Modules](#2-features-and-modules)
+  - [Customer Portal (6 Sections + Account Links)](#customer-portal-6-sections--account-links)
+  - [Admin Portal (6 Grouped Sections)](#admin-portal-6-grouped-sections)
+- [3. Technology Stack](#3-technology-stack)
+- [4. Project Architecture](#4-project-architecture)
+  - [Folder Structure](#folder-structure)
+  - [Django Application Responsibilities](#django-application-responsibilities)
+  - [Background Task & Scheduling Architecture](#background-task--scheduling-architecture)
+- [5. Installation and Local Setup](#5-installation-and-local-setup)
+  - [Prerequisites](#prerequisites)
+  - [Step-by-Step Setup (Windows PowerShell & Linux/macOS)](#step-by-step-setup-windows-powershell--linuxmacos)
+  - [Alternative Setup: Docker Compose](#alternative-setup-docker-compose)
+  - [Common Troubleshooting](#common-troubleshooting)
+- [6. Environment Variable Configuration](#6-environment-variable-configuration)
+- [7. Mock Mode and Live AI Mode](#7-mock-mode-and-live-ai-mode)
+- [8. Google Integrations](#8-google-integrations)
+  - [Google Search Console (Optional, Read-Only)](#google-search-console-optional-read-only)
+  - [Google Business Profile (Optional, Approval-Gated, Read-Only)](#google-business-profile-optional-approval-gated-read-only)
+- [9. Subscription and AI Credit System](#9-subscription-and-ai-credit-system)
+- [10. Testing Instructions](#10-testing-instructions)
+- [11. Deployment and Operational Notes](#11-deployment-and-operational-notes)
+- [12. Current Limitations and Integration Status](#12-current-limitations-and-integration-status)
+- [13. Additional Documentation](#13-additional-documentation)
 
 ---
 
-## 1. Project Introduction
+## 1. Project Overview
 
-### What is GEO (Generative Engine Optimization)?
+### What It Does
 
-For years, businesses optimized their websites for traditional search engines like Google Search (**SEO** — Search Engine Optimization) to appear in "10 blue links." Today, more people ask AI assistants like **ChatGPT** and **Google Gemini** direct questions instead of clicking through multiple web pages.
+The **GEO Intelligence Platform** enables businesses and platform operators to measure how AI search assistants **mention, recommend, and cite** a brand alongside optional **Google Search Console** and **Google Business Profile** insights—then turn identified visibility gaps into structured growth tasks, editable content drafts, and downloadable monthly PDF reports.
 
-**GEO (Generative Engine Optimization)** is the practice of improving how accurately, frequently, and favorably a business is **mentioned, recommended, and cited as a source** inside AI-generated answers.
+### Customer Problems It Solves
 
-### Why Businesses Need GEO Monitoring
+- **AI Search Blind Spot:** Traditional SEO rank trackers do not show whether Gemini or ChatGPT mentions a business, recommends it positively, or cites its website URL.
+- **Unreliable Citation Counting:** Web-search APIs return both URLs explicitly cited in the answer and background URLs consulted during search. This platform stores and reports them **separately** so citation metrics stay honest.
+- **Disconnected Actionability:** Visibility metrics alone do not tell a business owner what to publish or update next. The Growth Plan links stored evidence directly to recommendations, tasks, editable drafts, and before-and-after progress checks.
+- **Commercial Control Without Payment-Gateway Lock-In:** Operators can manage manual B2B subscriptions, partial/full offline payments, provider availability, internal AI spend budgets, and customer AI Answer Credits from one Admin Portal.
 
-When a user asks an AI tool *"Who is the best provider for X in my city?"*, the AI synthesizes a short list of recommendations and links. If a business is missing from that answer—or if competitors are recommended instead—the business loses potential customers without knowing why.
+### Core Customer Workflow
 
-Traditional SEO tools track keyword rankings on Google, but they cannot tell a business:
-- Whether ChatGPT or Gemini actually mentions its brand.
-- Whether the AI **recommends** it positively, mentions it neutrally, or says something negative.
-- Which **competitors** appear alongside or ahead of it.
-- Whether its **website URL** is explicitly cited in the final answer vs. merely consulted during web search.
+**Monitor → Understand → Identify Opportunities → Take Action → Measure Progress.**
 
-### What This Platform Solves
+1. **Monitor:** Add business details, services, aliases, competitors, and benchmark questions, then run scheduled or on-demand visibility checks (snapshots are auto-versioned on each run).
+2. **Understand:** Review AI Visibility metrics, full stored answers, competitor Share of Voice, explicitly cited vs. retrieved-only sources, and optional Google Search insights—kept strictly separated by source with no misleading blended score.
+3. **Identify Opportunities:** Inspect competitor-gap questions, low-citation pages, and evidence-linked recommendations generated from stored monitoring and Google data.
+4. **Take Action:** Accept tasks inside the Growth Plan, generate editable content drafts (FAQ, service page, meta tags, GBP checklist), or ask questions in the AI Growth Assistant.
+5. **Measure Progress:** Track subsequent monitoring runs and post-completion Google metrics, and generate monthly PDF reports.
 
-The **GEO Intelligence Platform** gives businesses a structured, repeatable way to:
-1. Register their business profile, services, brand aliases, location, and competitors.
-2. Create and approve versioned **benchmark questions** reflecting real customer queries.
-3. Run scheduled or on-demand monitoring sweeps across **OpenAI** and **Google Gemini**.
-4. Parse every AI response to extract **brand mentions**, **sentiment/recommendations**, **competitor mentions**, **explicit answer citations**, and **retrieved search sources** (kept strictly separate).
-5. Compute **historical visibility metrics** and compare performance across platforms and weeks.
-6. Generate **Monthly PDF Reports** (gated by subscription plan entitlements).
-7. Manage customers, plans, manual subscriptions, manual payments, and platform operations through a dedicated **Admin Portal**.
+### Target Customers & Roles
 
-### Real-World Example: Cardiology Hospital in Hyderabad
-
-Imagine a hospital in Hyderabad called **Deccan Heart & Multispeciality Hospital** wants to know whether AI tools recommend it when patients ask:
-
-> **"Which are the best cardiology hospitals in Hyderabad?"**
-
-Using this platform:
-1. The hospital registers its name, website URL, city (`Hyderabad`), state (`Telangana`), cardiology services, and brand aliases (e.g., short names or abbreviations).
-2. It adds local competitors such as Apollo Hospitals Hyderabad, Yashoda Hospitals, and KIMS Hospitals.
-3. It generates and approves benchmark questions (including cardiology discovery, treatment, and location queries).
-4. During a monitoring run, the platform sends those questions to **OpenAI** (with `web_search` enabled) and **Google Gemini** (with Google Search grounding enabled).
-5. For each AI response, the platform checks:
-   - Did the answer mention *Deccan Heart & Multispeciality Hospital*?
-   - Did the answer actively recommend it (and preserve the exact evidence snippet)?
-   - Which competitor hospitals appeared?
-   - Was the hospital's domain **explicitly cited** in the answer, or only retrieved as an unused search source?
-6. Over multiple weeks, the dashboard charts whether the hospital's mention rate, recommendation rate, citation rate, and share of voice are improving or declining.
-
-*(A clearly labeled sample dataset for this exact Hyderabad hospital scenario is included in `fixtures/demo_hospital_hyderabad.json` for local development.)*
-
-### Who Uses This Platform?
-
-The application intentionally has **exactly two roles** (no Super Admin role):
-- **Admin (`role=admin`)**: Platform operator who manages customers, subscription plans, manual subscription assignments, manual payments, monitoring oversight, operational reports, and audit logs via `/admin-portal/` (and Django's `/admin/`).
-- **Customer (`role=customer`)**: Business owner or marketer who manages their own business profiles, competitors, benchmark questions, monitoring runs, dashboards, PDF reports, and read-only subscription details.
-
-### Project Objectives & Expected Outcomes
-
-- Provide reproducible, auditable GEO visibility tracking across two major AI APIs.
-- Separate **explicit answer citations** from **consulted/retrieved search sources** so analytics never inflate citation counts.
-- Enforce strict **multi-tenant data isolation** so one customer can never view another customer's businesses, runs, or reports.
-- Provide a complete **manual subscription & payment lifecycle** (no online payment gateway) with server-side entitlement enforcement.
-- Offer clean, modular Django architecture that students can read, run locally in **Mock Mode** without spending API credits, and extend in **Live Mode** with real API keys.
+- **Target Customers:** Local businesses, multi-location SMBs, clinics, service brands, and marketing teams monitoring their visibility in AI-assisted search and Google Search.
+- **Two Application Roles (no Super Admin role):**
+  - **Customer (`role=customer`):** Manages only their own businesses, visibility checks, Google connections, Growth Plan, reports, and read-only Plan & Credits views.
+  - **Admin (`role=admin`):** Operates `/admin-portal/` for access approvals, customers, plans, manual subscriptions/payments, AI provider activation, credit rates, internal AI costs/budgets, Google integration config, read-only monitoring oversight, operational reports, and audit logs.
 
 ---
 
-## 2. How the Application Works
+## 2. Features and Modules
 
-### End-to-End Workflow (14 Steps)
+### Customer Portal (6 Sections + Account Links)
 
-1. **Registration & Login**: A customer registers via `/accounts/register/` (always assigned `role=customer`) and logs in at `/accounts/login/`. An Admin assigns an active subscription plan manually in `/admin-portal/` before paid actions are unlocked.
-2. **Create Business Profile**: The customer adds their business name, website URL, category, description, country, state, city, and contact email.
-3. **Add Services & Brand Aliases**: The customer adds core services (e.g., *Interventional Cardiology*) and alternate brand spellings/aliases so mention detection catches variations.
-4. **Add Competitors**: The customer registers competing businesses, their websites, locations, and aliases.
-5. **Generate Benchmark Questions**: The platform creates tailored discovery, service, location, and comparison questions (template fallback ensures the requested count is met without duplicates).
-6. **Review & Approve Questions**: The customer edits, enables/disables, and approves an immutable `PromptSetVersion` snapshot of questions.
-7. **Execute Monitoring**: On demand or via Celery Beat schedule (**Daily**, **Every 3 Days**, or **Weekly**), the orchestrator creates a `MonitoringRun` and one `ProviderExecution` per `(question × platform)`.
-8. **Collect AI Answers**: Celery workers claim each execution using database row locking and a fencing `lock_token`, then call OpenAI (`web_search`) and/or Gemini (Search grounding) — or the deterministic `MockAIProvider` in local mock mode.
-9. **Detect Brand & Competitor Mentions**: `brand_analyzer.py` identifies mentions of the customer's business, aliases, and competitors, classifies sentiment/recommendation (`recommended`, `neutral`, `negative`), separates explicit rank from appearance order, and stores actual evidence text.
-10. **Extract Citations Separately**: `citation_analyzer.py` stores **explicit answer citations** separately from **consulted/retrieved-only search sources** and classifies each URL as `customer`, `competitor`, or `external`.
-11. **Calculate Visibility Metrics**: `visibility_engine.py` computes execution success rate, brand mention rate, website citation rate, recommendation rate, and competitor share of voice — excluding failed calls from denominators and storing explicit numerators/denominators.
-12. **Persist Historical Data**: Completed runs save `WeeklyMetric` snapshots (`overall`, `openai`, and `gemini`) atomically inside the finalization lifecycle, with periodic recovery for stale executions or partially missing metrics.
-13. **Visualize Analytics**: Dashboards render Chart.js trends (latest history in chronological order), platform comparisons, competitor gaps, question-level AI answers, and citation breakdowns.
-14. **Generate & Deliver PDF Reports**: Customers on plans with `monthly_pdf_reports=True` (and Admins) can generate 14-section Monthly PDF Reports rendered with WeasyPrint + inline SVG charts. Scheduled reports use the same entitlement checks and send emails through a retry-safe 3-phase outbox (`email_delivery.py`).
+Navigation is consolidated into **six top-level sidebar sections** (`templates/base.html`) plus account links:
 
-### Architecture & Workflow Diagram
-
-```mermaid
-flowchart TD
-    U["Customer / Admin Browser"] -->|"Bootstrap 5 + HTMX + Chart.js"| DJ["Django 5.2 Web App (config/urls.py)"]
-
-    subgraph Apps["Django Domain Apps"]
-        ACC["accounts (Auth, Roles, Plans)"]
-        BIZ["businesses (Profiles, Services, Competitors)"]
-        PRM["prompts (Questions & Approved Versions)"]
-        MON["monitoring (Runs, Analyzers, Visibility Engine)"]
-        DSH["dashboard (Overview, Citations, Competitors)"]
-        RPT["reports (Builder, SVG Charts, WeasyPrint PDF)"]
-        SUB["subscriptions (Plans, Manual Payments, History)"]
-        ADM["admin_portal (Admin Ops, 9 Reports, Audit Log)"]
-    end
-
-    DJ --> Apps
-    Apps --> PG["PostgreSQL (Models, JSONB, Locks, Audit Log)"]
-
-    MON -->|"Enqueue task"| RD["Redis (Broker & Result Backend)"]
-    RPT -->|"Scheduled / retry email"| RD
-    BT["Celery Beat (DatabaseScheduler)"] -->|"Hourly schedule, 15m recovery, monthly PDF, email retry"| RD
-    RD --> WK["Celery Worker (apps/monitoring/tasks.py, apps/reports/tasks.py)"]
-
-    WK --> PF["integrations/provider_factory.py"]
-    PF -->|"AI_PROVIDER_MODE=live"| OA["OpenAI Responses API (web_search)"]
-    PF -->|"AI_PROVIDER_MODE=live"| GM["Google Gemini API (Search Grounding)"]
-    PF -->|"AI_PROVIDER_MODE=mock"| MK["MockAIProvider (Zero-Cost Local Fixtures)"]
-
-    OA --> WK
-    GM --> WK
-    MK --> WK
-    WK -->|"Mentions, Citations, Metrics, PDFs"| PG
-    WK -->|"Email Outbox"| EM["Console Backend (Dev) / SMTP (Prod)"]
-```
-
----
-
-## 3. Implemented Modules & Functionality
-
-### Authentication & User Management (`apps/accounts/`)
-- **Customer self-registration** (`/accounts/register/`): Always creates `role=customer`; public registration cannot create Admin users.
-- **Login & Logout** (`/accounts/login/`, `/accounts/logout/`): Standard Django session auth with `HttpOnly` session and CSRF cookies.
-- **Password Validation**: Uses Django's built-in validators (`UserAttributeSimilarityValidator`, minimum length 8, common password check, numeric-only check) on registration and `create_admin`.
-- **Two-Role Authorization**: `permissions.py` enforces strict access separation between **Admin** (`role=admin`) and **Customer** (`role=customer`). Customers cannot open `/admin-portal/` or Django `/admin/`.
-- **Tenant Data Isolation**: All customer views filter querysets by `owner=request.user` (`apps/businesses/mixins.py`), blocking URL tampering across accounts.
-- **Account Settings** (`/accounts/settings/`): Update name, email, company name, contact number, and timezone.
-
-### Admin Portal (`apps/admin_portal/`)
-Accessible only to `role=admin` users at `/admin-portal/`:
-
-| Menu Item | Route | What It Does |
+| Section | Main Route(s) | Implemented Capabilities |
 |---|---|---|
-| **Admin Dashboard** | `/admin-portal/` | Live database-backed summary cards (total/active/inactive customers, businesses, active/expired subscriptions, pending manual payments, total executions, OpenAI/Gemini usage) plus Chart.js trends (registrations, subscriptions, monthly collected revenue, plan distribution, monitoring execution trends, failed runs). |
-| **Customers** | `/admin-portal/customers/` | Search and filter customers by plan, account status, and payment status; create/edit customers; activate/deactivate accounts; inspect businesses, monitoring usage, and subscription history. |
-| **Subscription Plans** | `/admin-portal/plans/` | Create, edit, activate/deactivate plans (pricing, business/question limits, allowed platforms, monitoring frequency, monthly execution cap, historical access, competitor analytics, PDF reports). Plans linked to subscriptions cannot be deleted. |
-| **Subscriptions** | `/admin-portal/subscriptions/` | Manually assign **account-wide** or **business-specific** subscriptions (`Monthly` / `Annual` / `Custom`), enter negotiated amounts, start/expiry dates, payment status/method, and remarks. Renew, upgrade, downgrade, or deactivate while preserving full `SubscriptionHistory`. |
-| **Manual Payments** | `/admin-portal/payments/` | Record manual payments (`Bank Transfer`, `Cash`, `UPI`, `Other`), partial payments, full payments, overdue/cancelled statuses, reference numbers, and remarks. History is preserved without overwriting previous payment records. |
-| **Monitoring Oversight** | `/admin-portal/monitoring/` | Read-only oversight across all customer runs, OpenAI/Gemini statuses, attempts, errors, and token usage (never exposes API keys or alters monitoring results). |
-| **Admin Reports** | `/admin-portal/reports/` | 9 filterable operational reports with date range filters and formula-safe CSV export: *Customer Registrations*, *Active Subscriptions*, *Expiring Subscriptions*, *Revenue (Received Manual Payments)*, *Outstanding Balances*, *Plan Distribution*, *Customer Usage*, *AI API Consumption*, and *Failed Monitoring Executions*. |
-| **Audit Log** | `/admin-portal/audit-log/` | Immutable `AdminAuditLog` recording who created/changed plans, subscriptions, payments, customer statuses, or deleted businesses, with timestamps and IP addresses. |
-| **Profile & Settings** | `/admin-portal/settings/` | Update Admin display name, email, company, phone, and timezone. |
+| **1. Overview** | `/` | Separate source cards for Gemini AI Visibility and Google Search performance (plus GBP when enabled/connected), latest trends, top recommended actions, and demo-mode banner when `AI_PROVIDER_MODE=mock`. |
+| **2. AI Visibility** | `/visibility/<business_id>/` | Four-tab unified workspace (`?tab=questions`, `competitors`, `sources`, `schedule`) plus **Run Visibility Check** modal with credit preview: |
+| ↳ *Questions & Answers* | `?tab=questions`, `/<business_id>/runs/<run_id>/questions/<prompt_id>/` | Add, edit, search, filter, pause/resume, or delete benchmark questions; generate questions (AI-assisted or validated template fallback); inspect full stored AI answers with mention/recommendation evidence, explicit citations, and retrieved-only sources. Active questions are automatically snapshotted as a `PromptSetVersion` on every run. |
+| ↳ *Competitors* | `?tab=competitors`, `/businesses/<business_id>/competitors/` | Add/edit/remove tracked competitors; compare mention rates, recommendation rates, Share of Voice, and gap questions where competitors appear without the customer's business. |
+| ↳ *Cited Sources* | `?tab=sources` | Summarizes `customer`, `competitor`, and `external` explicit citations separately from consulted/retrieved-only sources, with most-cited URLs and paginated source log. |
+| ↳ *Schedule & History* | `?tab=schedule`, `/monitoring/<business_id>/runs/<run_id>/` | Configure automated monitoring (**Daily**, **Every 3 Days**, or **Weekly** within plan limits, with local timezone & time window); inspect run history and live HTMX run progress/credit summary. |
+| **3. Google Insights** | `/integrations/google/gsc/<business_id>/dashboard/` | Optional read-only dashboards (0 AI Answer Credits consumed): **Google Search** (Search Console `overall` web metrics and `generativeAi` AI Overviews & AI Mode metrics, kept distinct), **Local Business Profile** (shown when Admin enables GBP), and **Connections** (`/integrations/google/connections/<business_id>/`) for OAuth connect/disconnect and property/location mapping. |
+| **4. Growth Plan** | `/growth/<business_id>/plan/` | Three-tab workspace (`Action Plan`, `AI Assistant`, `Progress`): |
+| ↳ *Action Plan (Goals, Recommendations, Tasks & Drafts)* | `/growth/<business_id>/plan/`, `/tasks/<task_id>/`, `/drafts/<draft_id>/edit/` | Collapsible measured baseline vs. proposed **Goals & Targets** (accept/reject/edit); generate **30-day / 90-day** recommendations; accept recommendations into tasks (`To Do`, `In Progress`, `Completed`, `Dismissed`); generate and edit **content drafts** (FAQ, service page, meta tags, GBP checklist) with customer approval flag and notes. |
+| ↳ *AI Growth Assistant* | `/growth/<business_id>/assistant/` | Conversational Q&A grounded strictly in stored business data (Gemini when live & enabled, otherwise local stored-data evidence engine) with starter prompts and source attribution. |
+| ↳ *Before-and-After Progress* | `/growth/<business_id>/progress/` | Captures baseline snapshots and compares completed tasks against subsequent monitoring runs and post-completion GSC/GBP rows separately by data source, with a natural-variation disclaimer. |
+| **5. Reports** | `/reports/<business_id>/` | Generate, preview, and download **Monthly PDF Reports** (gated by `monthly_pdf_reports` plan entitlement) compiled from stored monitoring runs, inline SVG charts, optional GSC/GBP summaries, and completed Growth tasks, plus email delivery status tracking. |
+| **6. Businesses & Setup** | `/businesses/` | Multi-business switcher and CRUD (enforcing plan business limits), business profile details, **Services**, **Brand Aliases**, and onboarding checklist. |
 
-> **Admin Workflow Summary:** Create/configure a plan → Create or select a customer → Manually assign a subscription (account-wide or business-specific) → Enter agreed amount and dates → Record manual payments (partial or full) → Track active/expired status, revenue, and customer usage from the Dashboard and Reports.
+**Account Links (Customer Sidebar Footer):**
+- **Plan & Credits** (`/accounts/subscription/` & `/accounts/ai-credits/`): Read-only view of account-wide and business-specific subscriptions, limits, payment/outstanding balance status, AI Answer Credit balance, and credit transaction ledger. Internal provider USD/INR costs are never shown to customers.
+- **Settings** (`/accounts/settings/`): Update name, email, company, contact number, and timezone.
+- **Sign Out** (`/accounts/logout/`): Ends session via POST with CSRF protection.
 
-### Customer Portal
-Accessible from the left sidebar (`templates/base.html`):
+> **Onboarding Flow:** By default (`PUBLIC_REGISTRATION_ENABLED=False`), `/accounts/register/` redirects to **Request Access** (`/accounts/request-access/`). After Admin approval, the customer receives a single-use, expiring activation link (`/accounts/activate/<token>/`, default 72 hours) to set their password and sign in.
 
-| Module | Route | What It Does & Result |
+### Admin Portal (6 Grouped Sections)
+
+Accessible exclusively to `role=admin` users at `/admin-portal/` (`templates/admin_portal/base.html`):
+
+| Group | Sub-Tabs / Routes | Implemented Capabilities |
 |---|---|---|
-| **Overview Dashboard** | `/` | Shows latest visibility KPIs (Brand Mention Rate, Website Citation Rate, Recommendation Rate, Share of Voice), previous-week/month comparisons, latest chronological trend chart, and OpenAI vs. Gemini breakdown. |
-| **Businesses** | `/businesses/` | Create, edit, view, and delete business profiles (respecting plan business limits). Manage **Services** and **Brand Aliases**. |
-| **Competitors Setup** | `/businesses/<id>/competitors/` | Add, edit, and remove competitors (name, website URL, category, location, alternative names) for mention and citation classification. |
-| **GEO Questions** | `/prompts/<id>/` | Generate questions (AI-assisted or validated template fallback meeting target counts without duplicates), add/edit/toggle/delete questions, and approve an immutable `PromptSetVersion`. |
-| **Run Monitoring** | `/monitoring/<id>/` | View plan limits/usage, trigger manual monitoring runs (selecting allowed platforms), and configure scheduled monitoring (**Daily**, **Every 3 Days**, or **Weekly** within plan limits). Includes HTMX live progress updates. |
-| **Monitoring History** | `/monitoring/<id>/history/` | Inspect past runs, period keys, statuses (`COMPLETED`, `PARTIAL`, `FAILED`, `RUNNING`, `PENDING`), and drill into run details (`run_detail`). Gated by `historical_data_access`. |
-| **AI Answer Details** | `/<id>/runs/<run_id>/questions/<prompt_id>/` | Inspect the full stored AI answer, search-execution status, detected brand/competitor mentions with evidence text, explicit answer citations, and separately listed retrieved search sources. |
-| **Competitor Analytics** | `/<id>/competitors/` | Compare brand vs. competitor mention rates, recommendations, share of voice, and competitor-gap questions where rivals appear without your brand. |
-| **Citation Analysis** | `/<id>/citations/` | Analyze most-cited pages and domains across `customer`, `competitor`, and `external` classifications using explicit citations only, while also showing retrieved-only sources separately. |
-| **Monthly PDF Reports** | `/reports/<id>/` | Generate, inspect, and download 14-section Monthly PDF Reports (requires `monthly_pdf_reports` entitlement; shows email delivery status). |
-| **My Subscription** | `/accounts/subscription/` | Read-only view displaying **both** account-wide and business-specific subscriptions (business name, plan, status, billing cycle/amount, payment status, amount paid, outstanding balance, effective limits, usage consumed, and history). |
-| **Account Settings** | `/accounts/settings/` | Update customer profile details and timezone. |
+| **1. Admin Dashboard** | `/admin-portal/` | Live KPI cards (customers, businesses, active/expired subscriptions, pending payments, monitoring runs, provider usage) and Chart.js operational trends. |
+| **2. Customers** | `Customer Directory` (`/customers/`), `Access Requests` (`/customers/requests/`) | Search/filter/create/edit/activate/deactivate customers; review pending **Access Requests**, approve with plan + billing cycle provisioning, reject, or resend activation links. |
+| **3. Plans & Billing** | `Subscriptions` (`/subscriptions/`), `Plans` (`/plans/`), `Manual Payments` (`/payments/`) | Configure plans (limits, platforms, monitoring frequency, monthly AI Answer Credits, report/analytics toggles); manually assign account-wide or business-specific subscriptions (`Monthly`/`Annual`/`Custom`); renew, upgrade, downgrade, deactivate; record manual payments (`Bank Transfer`, `Cash`, `UPI`, `Other`), partial payments, overdue/cancelled statuses with full immutable history. |
+| **4. AI Operations** | `Providers` (`/ai-usage/provider-management/`), `AI Answer Credits` (`/ai-credits/`), `Usage & Costs` (`/ai-usage/`), `Budgets & Pricing` (`/ai-usage/budgets/`, `/ai-usage/pricing/`) | Enable/disable Gemini or OpenAI globally (`AIProviderSetting`); manage customer credit balances, immutable credit transactions, provider credit rates, and manual credit adjustments; track internal USD (and display-only INR) API usage logs, provider breakdowns, per-customer costs, budget thresholds, emergency disable switches, cost alerts, pricing rules, and formula-safe CSV exports. |
+| **5. Integrations & Monitoring** | `Google Integrations` (`/google-integrations/`), `Monitoring Oversight` (`/monitoring/`) | Configure Google OAuth Client ID/Secret (encrypted at rest), global GSC/GBP enable toggles, GBP API approval checklist/status, lookback days, sync cooldown, and aggregate sync health (Admin **cannot** view customer GSC queries/URLs or GBP metrics inside the Admin Portal); read-only monitoring run and execution oversight. |
+| **6. Reports & Audit** | `Admin Reports` (`/reports/`), `Audit Log` (`/audit-log/`) | 9 filterable operational reports with formula-safe CSV export (registrations, active/expiring subscriptions, received revenue, outstanding balances, plan distribution, customer usage, AI API consumption, failed executions) and immutable `AdminAuditLog`. |
 
-### Subscription & Payment Management (`apps/subscriptions/`, `apps/accounts/plans.py`)
-- **Manual Only (No Payment Gateway)**: There is **no** Razorpay, Stripe, PayPal, or online checkout integration. Admins assign plans and record payments manually.
-- **Seeded Example Plans** (editable in Admin Portal, seeded by `apps/subscriptions/migrations/0002_seed_default_plans.py`):
-  - **Starter**: 1 business, 10 questions/business, weekly monitoring (7 days), OpenAI & Gemini, 100 monthly executions.
-  - **Growth**: 5 businesses, 30 questions/business, every 3 days, OpenAI & Gemini, 1,000 monthly executions.
-  - **Agency**: 20 businesses, 100 questions/business, daily monitoring (1 day), OpenAI & Gemini, 5,000 monthly executions.
-  - All plans expose configurable toggles for `historical_data_access`, `competitor_analytics_enabled`, and `monthly_pdf_reports`.
-- **Account-Wide vs. Business-Specific Scope**:
-  - When checking limits for a specific business, the resolver checks that business's current `scope="business"` subscription **first**, then falls back to the customer's current `scope="account"` subscription.
-  - Deleting a business **deactivates** its business-specific subscription and preserves a `business_name_snapshot` — it **never** converts into an account-wide subscription or expands entitlements.
-  - Newly registered unassigned customers do **not** silently receive paid Starter access (unless `ALLOW_LEGACY_UNASSIGNED_FALLBACK=True`).
-- **Payment Accounting Rules** (enforced in `apps/subscriptions/services.py`):
-  - Supported payment statuses: `Pending`, `Partially Paid`, `Paid`, `Overdue`, `Cancelled`.
-  - Formula: `Outstanding Amount = Subscription Amount − Total Confirmed Received Payments`.
-  - Only payments marked `is_received=True` and **not** `Cancelled` count toward collected revenue. `Pending` and `Overdue` payments never count as received.
-  - Overpayments and inconsistent status combinations are rejected server-side.
-  - All renewals, upgrades, downgrades, and deactivations preserve previous subscription and payment history.
-
-### Monitoring & Analytics Concepts (`apps/monitoring/`)
-- **Benchmark Question**: A standardized customer-approved prompt sent identically to each enabled AI provider.
-- **AI-Generated Answer**: The raw and parsed text returned by OpenAI or Gemini for one `(question × platform)` execution.
-- **Brand Mention**: Detected occurrence of the business name or configured alias in the answer text (counted at most once per response for rate calculations), paired with sentiment (`recommended`, `neutral`, `negative`) and exact evidence text. Explicit rankings are separated from simple appearance order.
-- **Competitor Mention**: Detected occurrence of tracked competitor names or alternative names.
-- **Explicit Citation vs. Consulted/Retrieved Source** *(Crucial Distinction!)*:
-  - **Explicit Answer Citations (`is_explicit_citation=True`)**: URLs directly cited inside the final AI answer — **OpenAI `url_citation` annotations** and **Gemini grounding chunks backed by `grounding_supports` segments**.
-  - **Consulted/Retrieved-Only Sources (`is_explicit_citation=False`)**: URLs returned by web search (e.g., OpenAI `include=["web_search_call.action.sources"]` or Gemini grounding chunks without supporting segments) that were consulted during search but **not** explicitly cited in the answer. These are **preserved separately** and **excluded** from Website Citation Rate.
-- **Brand Mention Rate**: `(Valid responses mentioning the business) ÷ (Total valid responses) × 100`.
-- **Website Citation Rate**: `(Valid searchable responses with ≥1 explicit citation to the customer's domain) ÷ (Total valid searchable responses) × 100`.
-- **Recommendation Rate**: `(Valid responses positively recommending the business) ÷ (Total valid responses) × 100`.
-- **Competitor Share of Voice**: Customer mentions as a share of total mentions across the customer + tracked competitors within valid responses.
-- **Historical Visibility**: Stored `WeeklyMetric` snapshots (`overall`, `openai`, `gemini`) per completed run, displayed chronologically using the latest available runs. Failed API executions are excluded from valid-response denominators.
+Also includes **Profile & Settings** (`/admin-portal/settings/`) and **Sign Out**.
 
 ---
 
-## 4. Technology Stack
+## 3. Technology Stack
 
-All versions below match `requirements.txt` and `Dockerfile`:
+All versions match `requirements.txt`, `Dockerfile`, and template asset tags:
 
-| Layer | Technology & Version | Purpose in This Project |
+| Layer | Technology & Version | Purpose |
 |---|---|---|
-| Language | **Python 3.13** | Backend application, AI provider SDKs, analysis engines, tests |
+| Language | **Python 3.13** | Backend services, AI integrations, analytics, tests |
 | Web Framework | **Django 5.2.9** | ORM, migrations, auth, forms, templates, CSRF, admin |
-| Database | **PostgreSQL** (`psycopg[binary]==3.2.10`) | Primary relational store, JSONB payloads, row-level locking (`SELECT FOR UPDATE`), audit logs (optional SQLite toggle for quick local experiments) |
-| Cache / Broker | **Redis** (`redis==5.3.1`) | Celery message broker & result backend |
-| Background Tasks | **Celery 5.5.3** + **django-celery-beat 2.8.1** | Async provider executions, hourly scheduling, stale execution recovery, monthly PDF generation, email outbox retries |
-| Frontend UI | **HTML, CSS, JavaScript, Bootstrap 5.3.3, Bootstrap Icons 1.11.3, HTMX 2.0.4** | Responsive Customer & Admin dashboards, modals, live progress polling without a heavy SPA framework |
+| Database | **PostgreSQL** (`psycopg[binary]==3.2.10`; Docker image `postgres:16-alpine`) | Primary relational store, JSONB payloads, row-level locking (`SELECT FOR UPDATE`), ledgers (optional SQLite toggle for quick local experiments) |
+| Cache / Broker | **Redis** (`redis==5.3.1`; Docker image `redis:7-alpine`) | Celery broker, result backend, and production Django cache/rate-limit store |
+| Background Tasks | **Celery 5.5.3** + **django-celery-beat 2.8.1** | Async monitoring runs, retries, recovery, credit reconciliation, daily Google syncs, monthly PDFs, email outbox retries |
+| Frontend UI | **HTML, CSS, JavaScript, Bootstrap 5.3.3, Bootstrap Icons 1.11.3, HTMX 2.0.4** | Responsive Customer & Admin portals, modals, live progress polling |
 | Charts | **Chart.js 4.4.8** | Interactive trend, platform comparison, revenue, and distribution charts |
-| AI Provider — OpenAI | **openai 1.99.9** | OpenAI Responses API with `web_search` tool & `web_search_call.action.sources` retrieval |
-| AI Provider — Gemini | **google-genai 1.36.0** | Google Gemini API with Google Search grounding (`grounding_chunks`, `grounding_supports`) |
-| PDF Generation | **WeasyPrint 65.1** | Converts HTML/CSS + inline SVG charts into downloadable A4 Monthly PDF Reports |
-| Production Serving | **Gunicorn 23.0.0** + **WhiteNoise 6.9.0** | WSGI server and static asset serving |
-| Env Loading | **python-dotenv 1.1.1** | Loads variables from local `.env` into Django settings |
-| Automated Testing | **pytest 8.4.1**, **pytest-django 4.11.1** | Unit, integration, security, concurrency, and regression test suites |
-| Browser Testing | **Playwright** *(installed separately when running E2E checks)* | Optional end-to-end Chromium browser verification |
-| Containers | **Docker & Docker Compose** | Optional containerized stack (`postgres:16-alpine`, `redis:7-alpine`, web, worker, beat) |
+| AI Provider — Gemini | **google-genai 1.36.0** | Primary launch provider (Google Search grounding + Growth/question helpers) |
+| AI Provider — OpenAI | **openai 1.99.9** | Optional provider (Responses API + `web_search`; disabled by default) |
+| PDF Generation | **WeasyPrint 65.1** | Renders HTML/CSS + inline SVG charts into downloadable Monthly PDF Reports |
+| Serving & Static Files | **Gunicorn 23.0.0** + **WhiteNoise 6.9.0** | WSGI app server and compressed manifest static asset serving |
+| Configuration | **python-dotenv 1.1.1** | Loads local `.env` into Django settings |
+| Automated Testing | **pytest 8.4.1**, **pytest-django 4.11.1** | Unit, integration, isolation, ledger, Google/Growth mock, and regression tests |
+| Containers | **Docker & Docker Compose** | Optional multi-service stack (`db`, `redis`, `web`, `celery_worker`, `celery_beat`) |
+
+> *Note on runtime dependencies:* `apps/google_integrations/token_crypto.py` uses `cryptography` (Fernet), `integrations/google_*.py` use `requests`, and `zoneinfo` uses `tzdata` on Windows. These are currently satisfied transitively when installing `requirements.txt` in this environment.
 
 ---
 
-## 5. Project Folder Structure
+## 4. Project Architecture
 
-Every directory and file below exists in this repository:
+### Folder Structure
 
 ```text
 GEO/
 ├── manage.py                         # Django CLI entry point
 ├── requirements.txt                  # Pinned Python dependencies
-├── pytest.ini                        # Pytest configuration (testpaths = tests)
-├── .env.example                      # Safe environment variable template (copy to .env)
-├── .gitignore                        # Excludes .env, .venv, caches, local DBs, logs, artifacts
-├── Dockerfile                        # Python 3.13 container image with Cairo/Pango/WeasyPrint libs
-├── docker-compose.yml                # Multi-service setup (db, redis, web, celery_worker, celery_beat)
-├── README.md                         # This documentation
+├── pytest.ini                        # Pytest config (DJANGO_SETTINGS_MODULE=config.settings)
+├── .env.example                      # Safe env-variable template (copy to .env)
+├── .gitignore                        # Excludes .env, .venv, DBs, media, staticfiles, logs, zips
+├── Dockerfile                        # Python 3.13-slim image with PostgreSQL & WeasyPrint libs
+├── docker-compose.yml                # db, redis, web, celery_worker, celery_beat
+├── README.md                         # Project documentation (this file)
+├── docs/customer-guide/              # Illustrated Customer Product Guide (PDF, DOCX, screenshots)
 │
-├── config/                           # Django project configuration
-│   ├── settings.py                   # All settings, DB/Redis/Celery/AI/email config, security guards
+├── config/                           # Project configuration & cross-cutting utilities
+│   ├── settings.py                   # Django, DB, Redis/Celery Beat, AI, Google, email, security guards
 │   ├── urls.py                       # Root URL router mounting all apps
 │   ├── celery.py                     # Celery app & task autodiscovery
-│   ├── logging_utils.py              # Secret-redacting log filter (API keys, URI credentials)
-│   ├── wsgi.py / asgi.py             # Deployment entry points
+│   ├── logging_utils.py              # Secret-redacting log filter
+│   ├── rate_limit.py                 # Cache-backed IP/user rate limiter
+│   └── wsgi.py / asgi.py             # Deployment entry points
 │
-├── integrations/                     # Platform-agnostic AI provider adapters
+├── integrations/                     # External API & mock provider adapters
 │   ├── base_provider.py              # Abstract BaseAIProvider, ProviderResult, CitationItem, UsageInfo
-│   ├── openai_provider.py            # OpenAI Responses API + web_search + url_citation/sources split
-│   ├── gemini_provider.py            # google-genai + Search grounding + grounding_supports tracking
-│   ├── mock_provider.py              # Deterministic local fixture provider (zero API spend)
-│   └── provider_factory.py           # Selects live vs. mock provider based on AI_PROVIDER_MODE
+│   ├── gemini_provider.py            # google-genai + Search grounding
+│   ├── openai_provider.py            # OpenAI Responses API + web_search
+│   ├── mock_provider.py              # Deterministic local mock provider (zero API cost)
+│   ├── provider_factory.py           # Selects mock vs. live provider by AI_PROVIDER_MODE
+│   ├── google_oauth.py               # Google OAuth 2.0 URL, token exchange, refresh & revoke client
+│   ├── google_search_console.py      # GSC sites & searchanalytics client (overall + generativeAi)
+│   └── google_business_profile.py    # Read-only GBP accounts, locations, metrics & keywords client
 │
-├── apps/
-│   ├── accounts/                     # Auth, User (admin/customer), CustomerProfile, plans & entitlements
-│   │   ├── models.py, forms.py, views.py, urls.py, admin.py, signals.py
-│   │   ├── permissions.py            # Role guards (admin_required, customer checks)
-│   │   ├── plans.py                  # Account-wide & business-specific entitlement resolution
-│   │   ├── management/commands/create_admin.py
-│   │   └── migrations/               # 0001_initial → 0003_alter_user_managers_alter_user_groups
-│   │
-│   ├── businesses/                   # Business, BusinessService, BrandAlias, Competitor
-│   │   ├── models.py, forms.py, views.py, urls.py, admin.py
-│   │   ├── mixins.py                 # Tenant ownership filtering helpers
-│   │   ├── validators.py             # URL/domain validation
-│   │   ├── context_processors.py     # Supplies active/selected business to templates
-│   │   └── migrations/               # 0001_initial
-│   │
-│   ├── prompts/                      # GeoPrompt & immutable PromptSetVersion snapshots
-│   │   ├── models.py, forms.py, views.py, urls.py, admin.py
-│   │   ├── services/question_generator.py  # AI-assisted + validated template fallback (deduped)
-│   │   └── migrations/               # 0001_initial
-│   │
-│   ├── monitoring/                   # Schedules, runs, executions, citations, mentions, metrics
-│   │   ├── models.py, forms.py, views.py, urls.py, admin.py, tasks.py
-│   │   ├── services/
-│   │   │   ├── brand_analyzer.py     # Mention, negation-aware sentiment, rank & evidence extraction
-│   │   │   ├── citation_analyzer.py  # Domain normalization, dedup, explicit vs retrieved classification
-│   │   │   ├── monitoring_orchestrator.py  # Claiming, fencing lock_token, finalization, recovery
-│   │   │   └── visibility_engine.py  # Versioned KPI & denominator calculations (v1.1.0)
-│   │   ├── management/commands/seed_demo_data.py
-│   │   └── migrations/               # 0001_initial → 0005_alter_monitoringrun_period_key_and_more
-│   │
-│   ├── dashboard/                    # Overview, competitor & citation analytics, answer detail
-│   │   ├── views.py, urls.py
-│   │   └── templatetags/geo_extras.py
-│   │
-│   ├── reports/                      # MonthlyReport, 14-section builder, PDF & email outbox
-│   │   ├── models.py, forms.py, views.py, urls.py, admin.py, tasks.py
-│   │   ├── services/
-│   │   │   ├── report_builder.py     # Aggregates factual DB metrics for 14 sections
-│   │   │   ├── chart_svg.py          # Inline vector SVG charts for PDFs
-│   │   │   ├── pdf_generator.py      # WeasyPrint rendering (optional WEASYPRINT_BINARY support)
-│   │   │   └── email_delivery.py     # 3-phase email outbox with duplicate protection
-│   │   └── migrations/               # 0001_initial → 0003_email_outbox_fields
-│   │
-│   ├── subscriptions/                # Plans, CustomerSubscription, Payments, History, AuditLog
-│   │   ├── models.py, services.py, admin.py, apps.py
-│   │   └── migrations/               # 0001_initial → 0003_subscription_scope_snapshot
-│   │
-│   └── admin_portal/                 # Dedicated Admin Portal (customers, plans, payments, reports)
-│       └── forms.py, views.py, urls.py
+├── apps/                             # 10 Django domain applications
+│   ├── accounts/                     # Auth, roles, Request Access, activation tokens, plan resolver
+│   ├── businesses/                   # Business profiles, services, aliases, competitors, mixins
+│   ├── prompts/                      # Benchmark questions, auto-versioning, question generator
+│   ├── monitoring/                   # Runs, executions, analyzers, cost tracking, provider activation
+│   ├── dashboard/                    # Overview & unified 4-tab AI Visibility workspace
+│   ├── google_integrations/          # Encrypted OAuth tokens, GSC/GBP syncs, daily metrics & views
+│   ├── growth/                       # Growth Assistant, targets, roadmaps, tasks, drafts, progress
+│   ├── reports/                      # 13-section PDF report builder, SVG charts, WeasyPrint, outbox
+│   ├── subscriptions/                # Plans, manual subs/payments, immutable credit ledger, audit log
+│   └── admin_portal/                 # Dedicated 6-section Admin Portal views & forms
 │
-├── templates/                        # Django templates (Bootstrap 5 + HTMX + Chart.js)
+├── templates/                        # Django HTML templates (Bootstrap 5 + HTMX + Chart.js)
 │   ├── base.html, auth_base.html
-│   ├── accounts/                     # login, register, settings, subscription
-│   ├── admin_portal/                 # base + 17 admin screens (dashboard, customers, plans, etc.)
-│   ├── businesses/                   # list, form, detail, competitor_list, competitor_form
-│   ├── components/                   # confirm_modal, demo_banner, forbidden, messages, pagination
-│   ├── dashboard/                    # overview, competitors, citations, question_detail
-│   ├── monitoring/                   # execution, history, run_detail, run_progress_partial
-│   ├── prompts/                      # list, form, question_row_partial
-│   └── reports/                      # list, detail, pdf_report
+│   ├── accounts/ (7)                 # login, register, request_access, activate_account, settings, subscription, ai_credits
+│   ├── admin_portal/ (40)            # base, _subtabs_*.html, customers, access_requests, plans, billing, ai_*, google_integrations, reports, audit_log
+│   ├── businesses/ (5)               # list, form, detail, competitor_list, competitor_form
+│   ├── components/ (7)               # business_selector, confirm_modal, demo_banner, forbidden, messages, pagination, run_visibility_modal
+│   ├── dashboard/ (3)                # overview, visibility, question_detail
+│   ├── google_integrations/ (5)      # connections, gsc_dashboard, gbp_dashboard, select_gsc_property, select_gbp_location
+│   ├── growth/ (7)                   # _growth_nav, plan, assistant, target_edit, task_detail, draft_edit, progress
+│   ├── monitoring/ (2)               # run_detail, run_progress_partial
+│   ├── prompts/ (3)                  # list, form, question_row_partial
+│   └── reports/ (3)                  # list, detail, pdf_report
 │
 ├── static/
-│   ├── css/app.css                   # Responsive layout and sidebar styling
-│   └── js/                           # dashboard.js, admin_dashboard.js (Chart.js helpers)
+│   ├── css/app.css                   # Responsive sidebar, card, badge & layout styles
+│   └── js/                           # dashboard.js, admin_dashboard.js
 │
-├── fixtures/                         # Sanitized sample payloads (zero real customer data)
-│   ├── demo_hospital_hyderabad.json  # Sample Hyderabad cardiology hospital scenario
-│   ├── openai_sample_response.json   # Sample OpenAI Responses API payload
-│   └── gemini_sample_response.json   # Sample Gemini grounded payload
+├── fixtures/                         # Sanitized local demo payloads (zero real customer data)
+│   ├── demo_hospital_hyderabad.json
+│   ├── gemini_sample_response.json
+│   └── openai_sample_response.json
 │
-└── tests/                            # Pytest suite (mocked by default; zero API spend)
+└── tests/                            # 23 pytest modules + local mock HTTP servers
     ├── conftest.py
-    ├── test_accounts_and_isolation.py
-    ├── test_admin_portal_and_subscriptions.py
-    ├── test_brand_and_citation_analysis.py
-    ├── test_businesses_and_competitors.py
-    ├── test_live_api_optional.py     # Skipped unless RUN_LIVE_AI_TESTS=True + valid API keys
-    ├── test_monitoring_and_scheduling.py
-    ├── test_providers_parsing.py
-    ├── test_question_generator.py
-    ├── test_remediation_regressions.py
-    ├── test_reports_and_pdf.py
-    ├── test_review_findings_fixes.py
-    └── test_visibility_engine.py
+    ├── mock_servers/                 # Local mock Gemini & OpenAI HTTP servers
+    └── test_*.py                     # Functional, security, credit, cost, Google, Growth & regression tests
 ```
 
-### How Files Work Together on a Request
+### Django Application Responsibilities
 
-1. A browser request hits **`config/urls.py`**, which routes it to an app's **`urls.py`** (for example, `apps/monitoring/urls.py`).
-2. **`views.py`** checks login, role (`admin_required` or tenant ownership mixin), and plan entitlements (`apps/accounts/plans.py`).
-3. Forms in **`forms.py`** validate user input; complex workflows live in **`services/`** (never duplicated in templates).
-4. **`models.py`** defines PostgreSQL tables; **`migrations/`** tracks safe schema changes over time.
-5. Long-running operations (AI calls, monthly PDFs, emails) are queued via **`tasks.py`** through **Redis** to a **Celery worker**.
-6. **`views.py`** returns HTML rendered from **`templates/`** styled by **`static/css/app.css`** and enhanced with HTMX/Chart.js from **`static/js/`**.
+| App | Migrations | Key Models & Services |
+|---|---|---|
+| `apps/accounts` | 5 (`0001` → `0005`) | `User` (`admin`/`customer`), `CustomerProfile`, `AccessRequest`, `AccountActivationToken`; role guards (`permissions.py`), plan/limit resolver (`plans.py`), management command `create_admin`. |
+| `apps/businesses` | 1 (`0001`) | `Business`, `BusinessService`, `BrandAlias`, `Competitor`; tenant ownership mixins (`mixins.py`), active-business context processor (`context_processors.py`), URL/domain validators. |
+| `apps/prompts` | 1 (`0001`) | `GeoPrompt`, `PromptSetVersion`; AI-assisted + template question generator (`services/question_generator.py`). |
+| `apps/monitoring` | 13 (`0001` → `0013`) | `MonitoringSchedule`, `MonitoringRun`, `ProviderExecution`, `AIResponse`, `Citation`, `BrandMention`, `WeeklyMetric`, `ProviderPricing`, `PlatformBudgetConfig`, `AIProviderSetting`, `CostAlert`, `APIUsageLog`; services for brand/citation analysis, visibility KPIs, orchestration, cost tracking, and provider availability; management command `seed_demo_data`. |
+| `apps/dashboard` | 0 | Customer `Overview` (`/`), unified 4-tab `AI Visibility` workspace (`/visibility/<id>/`), business switcher, and answer inspection detail view. |
+| `apps/google_integrations` | 1 (`0001`) | `GoogleIntegrationConfig`, `GoogleOAuthConnection`, `GoogleOAuthState`, `GoogleIntegrationAuditLog`, `GoogleSyncLog`, `SearchConsolePropertyMapping`, `SearchConsoleDailyMetric`, `SearchConsoleDimensionRow`, `BusinessProfileLocationMapping`, `BusinessProfileDailyMetric`, `BusinessProfileKeywordMetric`; Fernet token encryption (`token_crypto.py`), OAuth/GSC/GBP sync services, and daily Celery tasks. |
+| `apps/growth` | 1 (`0001`) | `GrowthAssistantThread`, `GrowthAssistantMessage`, `GrowthTarget`, `GrowthRoadmap`, `GrowthTask`, `TaskContentDraft`; evidence context builder, Gemini-first helper with local fallback (`ai_engine.py`), assistant, target, roadmap, content-draft, and progress services. |
+| `apps/reports` | 3 (`0001` → `0003`) | `MonthlyReport`; report payload builder (`report_builder.py`), inline SVG charts (`chart_svg.py`), WeasyPrint renderer (`pdf_generator.py`), 3-phase email outbox (`email_delivery.py`), and scheduled/retry tasks. |
+| `apps/subscriptions` | 7 (`0001` → `0007`) | `SubscriptionPlan`, `CustomerSubscription`, `SubscriptionPayment`, `SubscriptionHistory`, `PaymentHistory`, `AdminAuditLog`, `ProviderCreditRate`, `CreditBalance`, immutable `CreditTransaction`; manual billing services (`services.py`) and row-locked credit engine (`credit_services.py`). |
+| `apps/admin_portal` | 0 | Dedicated Admin UI (`views.py`, `ai_usage_views.py`, `credit_views.py`, `google_integration_views.py`, `forms.py`, `urls.py`). |
+
+### Background Task & Scheduling Architecture
+
+Celery Beat (`django_celery_beat.schedulers:DatabaseScheduler`) triggers **7 periodic tasks** configured in `config/settings.py`:
+
+| Beat Schedule Key | Task | Schedule | Purpose |
+|---|---|---|---|
+| `weekly-geo-monitoring-dispatch` | `apps.monitoring.tasks.run_scheduled_weekly_monitoring` | Hourly (`minute=0`) | Dispatches due Daily / 3-Day / Weekly monitoring runs |
+| `recover-stale-monitoring-executions` | `apps.monitoring.tasks.recover_stale_monitoring_executions` | Every 15 min | Recovers abandoned executions and missing metrics |
+| `reconcile-credit-periods-and-balances` | `apps.monitoring.tasks.reconcile_credit_periods_and_balances` | Hourly (`minute=15`) | Idempotent credit period grants, expiries & abandoned reservation release |
+| `monthly-geo-pdf-reports` | `apps.reports.tasks.generate_scheduled_monthly_reports` | 1st of month, `02:30` | Generates monthly PDF reports for entitled active plans |
+| `retry-pending-report-emails` | `apps.reports.tasks.retry_pending_report_emails` | Every 2 hours (`minute=45`) | Retries failed or unclaimed report emails |
+| `sync-google-search-console-daily` | `apps.google_integrations.tasks.sync_all_active_gsc_mappings` | Daily, `04:20` | Incremental GSC sync (0 AI Answer Credits) |
+| `sync-google-business-profile-daily` | `apps.google_integrations.tasks.sync_all_active_gbp_mappings` | Daily, `04:40` | Read-only GBP sync (0 AI Answer Credits) |
+
+Key Celery settings in `config/settings.py`: `CELERY_ACCEPT_CONTENT=["json"]`, `CELERY_TIMEZONE=TIME_ZONE`, `CELERY_TASK_TRACK_STARTED=True`, `CELERY_TASK_ACKS_LATE=True`, `CELERY_WORKER_PREFETCH_MULTIPLIER=1`.
 
 ---
 
-## 6. Complete Local Setup Guide (Windows & VS Code)
-
-These instructions assume **Windows 10/11 + Visual Studio Code** (Linux/macOS equivalents are provided where commands differ).
+## 5. Installation and Local Setup
 
 ### Prerequisites
 
-Install the tools below and verify each one in a terminal:
+- **Git** (`git --version`)
+- **Python 3.13** (`py -3.13 --version` on Windows; `python3.13 --version` on Linux/macOS)
+- **PostgreSQL 16+** (default recommended database; running locally or via Docker)
+- **Redis 7+** (required for Celery worker/Beat and background monitoring runs)
+- **WeasyPrint native runtime** (GTK3/Pango/Cairo DLLs or standalone WeasyPrint binary on Windows for PDF reports)
 
-| Tool | Recommended Version | Verification Command |
-|---|---|---|
-| **Git** | Latest | `git --version` |
-| **Python** | **3.13** (from python.org; check *"Add python.exe to PATH"*) | `py -3.13 --version` *(Linux/macOS: `python3.13 --version`)* |
-| **Visual Studio Code** | Latest (+ Python extension) | `code --version` |
-| **PostgreSQL** | 16, 17, or 18 (note your `postgres` password during setup) | `psql --version` |
-| **Redis** | 7.x or 8.x (see Step 6 for Windows options) | `redis-cli --version` |
-| **WeasyPrint runtime** *(for PDFs)* | GTK3/Pango or standalone Windows binary (see Step 11) | Verified when generating a PDF |
+### Step-by-Step Setup (Windows PowerShell & Linux/macOS)
 
----
-
-### Step 1 – Clone the Repository
-
-Open PowerShell (or VS Code's integrated terminal) and run:
-
+#### 1. Clone the repository
 ```bash
 git clone https://github.com/Netha002/GEO.git
 cd GEO
-code .
 ```
 
-> If `code .` is not recognized, open Visual Studio Code and choose **File → Open Folder…** and select the cloned `GEO` directory.
-
----
-
-### Step 2 – Create a Python Virtual Environment
-
-A **virtual environment** (`.venv`) is an isolated folder holding this project's exact Python packages so they never conflict with other Python projects or your global Python installation.
-
+#### 2. Create and activate a Python virtual environment
 **Windows (PowerShell):**
 ```powershell
 py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
-
 **Linux / macOS:**
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
 ```
 
-When activated, you will see `(.venv)` at the start of your terminal prompt. In VS Code, select `.venv` as your Python interpreter (`Ctrl+Shift+P` → **Python: Select Interpreter**).
-
----
-
-### Step 3 – Install Dependencies
-
-With `(.venv)` active:
-
+#### 3. Install dependencies
 ```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Verify key packages installed correctly:
-
-```bash
-python -c "import django, celery, redis, psycopg, openai, google.genai; print('Django', django.get_version())"
-```
-
----
-
-### Step 4 – Configure Environment Variables
-
-Copy the template `.env.example` into a new file named `.env`:
-
+#### 4. Configure environment variables
 **Windows (PowerShell):**
 ```powershell
 Copy-Item .env.example .env
 ```
-
 **Linux / macOS:**
 ```bash
 cp .env.example .env
 ```
-
-Open `.env` in VS Code and update at least `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`. To generate a strong random secret key:
-
+Generate a secret key and update `.env` (`DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, etc.):
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
+Keep `AI_PROVIDER_MODE=mock` for free local development and leave API keys blank until ready for live testing.
 
-#### Key Environment Variables
+#### 5. Configure PostgreSQL
+Start PostgreSQL, then create the database and role in `psql`:
+```sql
+CREATE DATABASE geo_intelligence;
+CREATE USER geo_user WITH PASSWORD 'replace-with-your-local-password';
+ALTER ROLE geo_user SET client_encoding TO 'utf8';
+ALTER ROLE geo_user SET default_transaction_isolation TO 'read committed';
+ALTER ROLE geo_user SET timezone TO 'Asia/Kolkata';
+GRANT ALL PRIVILEGES ON DATABASE geo_intelligence TO geo_user;
+\c geo_intelligence
+GRANT ALL ON SCHEMA public TO geo_user;
+\q
+```
+Update `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, and `POSTGRES_PORT` in `.env` to match your PostgreSQL instance.
 
-| Variable | Purpose | Local Learning Value |
-|---|---|---|
-| `DJANGO_ENV` | `development` or `production` | `development` |
-| `DJANGO_SECRET_KEY` | Session/CSRF signing secret (≥32 chars in prod) | Generated random string |
-| `DJANGO_DEBUG` | Detailed error pages in dev (`False` in prod) | `True` |
-| `DJANGO_ALLOWED_HOSTS` | Allowed HTTP host headers | `localhost,127.0.0.1` |
-| `CSRF_TRUSTED_ORIGINS` | Allowed origins for POST forms | `http://localhost:8000,http://127.0.0.1:8000` |
-| `TIME_ZONE` | App & Celery timezone | `Asia/Kolkata` |
-| `LOG_LEVEL` | Console log level | `INFO` |
-| `POSTGRES_DB` / `USER` / `PASSWORD` / `HOST` / `PORT` | PostgreSQL connection | `geo_intelligence` / `geo_user` / *(your password)* / `localhost` / `5432` |
-| `USE_SQLITE_FOR_LOCAL` | Toggle SQLite only for quick demos without PG | `False` |
-| `REDIS_URL` | Redis URL for app & Celery | `redis://localhost:6379/0` |
-| `CELERY_BROKER_URL` | Celery task queue URL | `redis://localhost:6379/0` |
-| `CELERY_RESULT_BACKEND` | Celery result store URL | `redis://localhost:6379/1` |
-| `AI_PROVIDER_MODE` | `mock` (free local fixtures) or `live` (real APIs) | `mock` |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_TIMEOUT_SECONDS`, `OPENAI_REQUIRE_WEB_SEARCH` | OpenAI Responses API settings | Leave key blank in `mock` mode |
-| `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS` | Google Gemini API settings | Leave key blank in `mock` mode |
-| `MAX_MONITORING_RETRIES`, `MONITORING_RATE_LIMIT_DELAY_SECONDS`, `CALCULATION_METHODOLOGY_VERSION` | Monitoring retry & metric version controls | Defaults work as-is |
-| `RUN_LIVE_AI_TESTS` | Enables paid smoke tests in pytest | `False` |
-| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `EMAIL_TIMEOUT`, `DEFAULT_FROM_EMAIL`, `SITE_BASE_URL` | Report email backend | `django.core.mail.backends.console.EmailBackend` |
-| `ALLOW_LEGACY_UNASSIGNED_FALLBACK` | Never grant silent paid access to unassigned users | `False` |
-| `WEASYPRINT_BINARY` | Optional path to standalone WeasyPrint `.exe` on Windows | Blank if GTK3 installed |
+*(Optional quick experiment without PostgreSQL: set `USE_SQLITE_FOR_LOCAL=True` in `.env`. PostgreSQL is strongly recommended for parity with row-level locking and constraints.)*
 
-#### Mock Mode vs. Live Mode
-
-- **Mock Mode (`AI_PROVIDER_MODE=mock`)**: Uses `integrations/mock_provider.py` to return deterministic, realistic simulated OpenAI and Gemini answers, mentions, and citations **with zero API cost and no API keys needed**. Ideal for learning, demos, UI exploration, and testing. Responses are clearly flagged as demo/mock data.
-- **Live Mode (`AI_PROVIDER_MODE=live`)**: Calls the real **OpenAI Responses API** (`web_search`) and **Google Gemini API** (Search grounding). Requires valid `OPENAI_API_KEY` and/or `GEMINI_API_KEY` in `.env` and consumes your provider API credits.
-- **Features requiring external credentials**: Only live AI monitoring, AI-assisted question generation (falls back to validated templates if disabled/unavailable), and real SMTP email delivery need external credentials. Everything else works locally!
-
-> **Never commit `.env` to Git.** `.gitignore` already excludes `.env` and `.env.*` (while keeping `.env.example` tracked).
-
----
-
-### Step 5 – Set Up PostgreSQL
-
-1. **Start PostgreSQL**:
-   - **Windows**: Open **Services** (`services.msc`), locate `postgresql-x64-...`, and confirm it is **Running**.
-   - **Linux**: `sudo systemctl start postgresql`
-   - **macOS (Homebrew)**: `brew services start postgresql@16`
-
-2. **Create the project database and user**:
-   Open `psql` as the `postgres` superuser (on Windows, use *SQL Shell (psql)* or `& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres`):
-
-   ```sql
-   CREATE DATABASE geo_intelligence;
-   CREATE USER geo_user WITH PASSWORD 'replace-with-your-own-local-password';
-   ALTER ROLE geo_user SET client_encoding TO 'utf8';
-   ALTER ROLE geo_user SET default_transaction_isolation TO 'read committed';
-   ALTER ROLE geo_user SET timezone TO 'Asia/Kolkata';
-   GRANT ALL PRIVILEGES ON DATABASE geo_intelligence TO geo_user;
-   \c geo_intelligence
-   GRANT ALL ON SCHEMA public TO geo_user;
-   \q
-   ```
-
-3. **Update `.env`** with the exact database name, user, password, host (`localhost`), and port (`5432` — or your PostgreSQL port if different).
-
-4. **Verify the connection**:
-   ```bash
-   python -c "import os, django; os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings'); django.setup(); from django.db import connection; connection.ensure_connection(); print('PostgreSQL connection OK')"
-   ```
-
-*(Only if you want to skip PostgreSQL temporarily for a quick experiment, set `USE_SQLITE_FOR_LOCAL=True` in `.env`. Note that PostgreSQL is required for full production parity, row-level locking, and JSONB behavior.)*
-
----
-
-### Step 6 – Set Up Redis
-
-**Why Redis is required:** Celery uses Redis as its message broker (to queue background AI monitoring jobs, PDF generation, and email retries) and result backend. Without Redis, background tasks cannot be queued.
-
-- **Windows options**:
-  - **Option A (Recommended on Windows)**: Run Redis inside WSL2 (`sudo apt install redis-server && sudo service redis-server start`).
-  - **Option B**: Run a Redis container via Docker Desktop (`docker run -d --name geo-redis -p 6379:6379 redis:7-alpine`).
-  - **Option C**: Use a portable Windows Redis build listening on `127.0.0.1:6379`.
-- **Linux**: `sudo apt install redis-server && sudo systemctl start redis-server`
-- **macOS (Homebrew)**: `brew install redis && brew services start redis`
-
-**Verify Redis is reachable:**
-
+#### 6. Configure Redis
+Start Redis locally (Linux: `sudo systemctl start redis-server`; macOS: `brew services start redis`; Windows: WSL2 Redis or Docker `docker run -d --name geo-redis -p 6379:6379 redis:7-alpine`), then verify:
 ```bash
 redis-cli ping
-# Expected output: PONG
+# Expected: PONG
 ```
-
-Or check via Python using your `.venv`:
-
+Or check via `.venv`:
 ```bash
 python -c "import redis; print(redis.Redis.from_url('redis://localhost:6379/0').ping())"
-# Expected output: True
 ```
 
----
-
-### Step 7 – Run Database Migrations
-
-**What are Django migrations?** Migrations are version-controlled Python files inside each app's `migrations/` folder that safely create and update PostgreSQL tables to match your Django models (`models.py`) without wiping data.
-
-Run:
-
+#### 7. Run database migrations and checks
 ```bash
 python manage.py migrate
-```
-
-This creates all application tables, `django_celery_beat` scheduler tables, and seeds the three default subscription plans (**Starter**, **Growth**, **Agency**) via `apps/subscriptions/migrations/0002_seed_default_plans.py`.
-
-Verify Django configuration health:
-
-```bash
 python manage.py check
 ```
+Migrations automatically seed:
+- Default subscription plans (`Starter`, `Growth`, `Agency`) via `subscriptions/migrations/0002`.
+- Placeholder AI pricing rules & `PlatformBudgetConfig` via `monitoring/migrations/0007`.
+- Default provider activation (`gemini` enabled, `openai` disabled) via `monitoring/migrations/0011`.
+- Sample placeholder credit rates & plan allowances via `subscriptions/migrations/0006`.
 
----
-
-### Step 8 – Create the Initial Admin Account
-
-Because the platform has **exactly two application roles** (**Admin** and **Customer**), public registration at `/accounts/register/` always creates a **Customer** account.
-
-Create your first **Admin** account securely using the built-in `create_admin` management command (it prompts interactively for a password and enforces Django's password validators — no hardcoded credentials):
-
+#### 8. Create the initial Admin account
 ```bash
 python manage.py create_admin --username admin --email admin@example.com --first-name Platform --last-name Admin
 ```
-
-Optional non-interactive mode (pass the *name* of an environment variable holding the password, never the raw password on the command line):
-
+*(Non-interactive alternative using an env var name, never a raw password argument:)*
 ```powershell
-# Windows PowerShell example
 $env:INITIAL_ADMIN_PASSWORD = "use-your-own-strong-password"
 python manage.py create_admin --username admin --email admin@example.com --password-env INITIAL_ADMIN_PASSWORD
 Remove-Item Env:INITIAL_ADMIN_PASSWORD
 ```
+*(Note: `python manage.py seed_demo_data` exists for development-only sample data, blocked when `DJANGO_ENV=production` or `DEBUG=False`, but currently requires both providers enabled—see [Section 12](#12-current-limitations-and-integration-status).)*
 
-- **Admin role (`role=admin`)**: Can access `/admin-portal/` and Django's `/admin/`. Manages customers, plans, manual subscriptions, manual payments, monitoring oversight, reports, and audit logs.
-- **Customer role (`role=customer`)**: Can only access the Customer Portal and their own businesses/data. Starts unassigned until an Admin manually assigns a plan.
-
-*(Optional — development only!)* To populate sample data for the Hyderabad cardiology hospital scenario (blocked automatically when `DJANGO_ENV=production` or `DJANGO_DEBUG=False`):
-
-```bash
-python manage.py seed_demo_data
-```
-
-When run in development, `seed_demo_data` creates an explicit demo Growth subscription, 12 benchmark questions, 4 mock weekly historical runs, and a sample PDF report, and prints the local dev-only sample account details directly in your terminal.
-
----
-
-### Step 9 – Run the Django Development Server
-
+#### 9. Start the Django server
 ```bash
 python manage.py runserver
 ```
+Key local URLs:
+- **Customer Portal:** `http://127.0.0.1:8000/`
+- **Login:** `http://127.0.0.1:8000/accounts/login/`
+- **Request Access:** `http://127.0.0.1:8000/accounts/request-access/` (`/accounts/register/` redirects here when `PUBLIC_REGISTRATION_ENABLED=False`)
+- **Admin Portal:** `http://127.0.0.1:8000/admin-portal/`
+- **Django Admin:** `http://127.0.0.1:8000/admin/`
 
-Open these URLs in your browser:
-- **Customer Portal / Dashboard**: `http://127.0.0.1:8000/`
-- **Login Page**: `http://127.0.0.1:8000/accounts/login/`
-- **Customer Registration**: `http://127.0.0.1:8000/accounts/register/`
-- **Admin Portal**: `http://127.0.0.1:8000/admin-portal/`
-- **Django Admin**: `http://127.0.0.1:8000/admin/`
+#### 10. Start Celery worker and Celery Beat
+Open two additional terminals with `.venv` activated:
 
-Keep this terminal open while working.
-
----
-
-### Step 10 – Start Celery Worker and Celery Beat
-
-Monitoring runs, retries, stale-execution recovery, scheduled monthly PDF reports, and email retries run **asynchronously** in background processes. Open **two additional VS Code terminals** (activate `.venv` in each one first!).
-
-**Terminal 2 — Celery Worker** (processes queued tasks):
-- **Windows (PowerShell — `--pool=solo` is required on Windows because prefork is unsupported):**
+**Terminal 2 — Celery Worker**
+- **Windows (PowerShell — `--pool=solo` is required):**
   ```powershell
   celery -A config worker --loglevel=info --pool=solo
   ```
@@ -654,144 +371,288 @@ Monitoring runs, retries, stale-execution recovery, scheduled monthly PDF report
   celery -A config worker --loglevel=info
   ```
 
-**Terminal 3 — Celery Beat** (triggers periodic schedules defined in `config/settings.py`):
+**Terminal 3 — Celery Beat**
 ```bash
 celery -A config beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
 ```
 
-Periodic schedules triggered automatically by Beat:
-1. `weekly-geo-monitoring-dispatch` — hourly (`minute=0, hour="*/1"`): dispatches due Daily, Every 3 Days, and Weekly runs.
-2. `recover-stale-monitoring-executions` — every 15 minutes: recovers abandoned `PENDING`/`RUNNING` executions, finalizes unfinalized runs, and restores partially missing metrics.
-3. `monthly-geo-pdf-reports` — 1st of each month at `02:30`: generates Monthly PDF Reports for entitled active plans.
-4. `retry-pending-report-emails` — every 2 hours (`minute=45, hour="*/2"`): retries failed/unclaimed outbox report emails.
-
-> **What happens when a monitoring task is queued?** The web view creates a `MonitoringRun` + `ProviderExecution` rows in PostgreSQL, pushes task messages to Redis, immediately returns so the browser stays responsive, and shows HTMX live progress while the Celery worker executes each task, updates statuses, and finalizes metrics.
-
----
-
-### Step 11 – PDF Generation and Email Configuration
-
-#### PDF Reports (WeasyPrint 65.1)
-- **Linux (Ubuntu/Debian)**: Install system libraries matching `Dockerfile`:
-  ```bash
-  sudo apt-get install -y libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info fonts-dejavu-core fonts-liberation
-  ```
-- **macOS (Homebrew)**: `brew install pango gdk-pixbuf libffi cairo`
-- **Windows**: The Python `weasyprint` wheel needs native GTK3/Pango DLLs. Either install the GTK3 runtime for Windows **or** download the official WeasyPrint 65.1 Windows standalone executable and set `WEASYPRINT_BINARY` in `.env` (for example `WEASYPRINT_BINARY=C:\tools\weasyprint\weasyprint.exe`). `apps/reports/services/pdf_generator.py` automatically uses `WEASYPRINT_BINARY` when set.
-
-#### Email Delivery (Console vs. SMTP)
-- **Local Development (Default)**: `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` prints report emails (subject, recipients, attachment metadata) directly into the terminal — **no real emails are sent**.
-- **Production SMTP**: Set `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` and fill in `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`, `DEFAULT_FROM_EMAIL`, and `SITE_BASE_URL` in `.env`. Never hardcode SMTP passwords in source files.
-
----
-
-### Step 12 – Run Automated Tests
-
-> **Note:** You must run these commands in **your** local environment after setup; results on a fresh student machine depend on your Python, PostgreSQL, Redis, and WeasyPrint installation.
-
-```bash
-# 1. Django system checks
-python manage.py check
-
-# 2. Verify models and migrations match
-python manage.py makemigrations --check --dry-run
-
-# 3. Full pytest suite (mocked APIs — zero API credits spent)
-pytest
-
-# 4. Run a single test file
-pytest tests/test_brand_and_citation_analysis.py
-
-# 5. Run a single test function
-pytest tests/test_admin_portal_and_subscriptions.py -k "payment"
-
-# 6. Quick test run using SQLite (Windows PowerShell)
-$env:USE_SQLITE_FOR_LOCAL="True"; pytest; Remove-Item Env:USE_SQLITE_FOR_LOCAL
-```
-
-**Optional live API smoke test** (spends real API credits; only when valid keys are configured):
-```powershell
-$env:RUN_LIVE_AI_TESTS="True"; pytest tests/test_live_api_optional.py; Remove-Item Env:RUN_LIVE_AI_TESTS
-```
-
-**Optional Playwright browser testing** (not included in `requirements.txt`):
-```bash
-pip install playwright
-playwright install chromium
-# Then run your Playwright test scripts against http://127.0.0.1:8000
-```
-
----
-
-### Step 13 – Troubleshooting
-
-| Problem | Likely Cause & Fix |
-|---|---|
-| **Python not recognized** | Python 3.13 wasn't added to `PATH`, or the Windows Store alias intercepts `python`. Install Python 3.13 from python.org with *"Add python.exe to PATH"* checked, or invoke `py -3.13`. |
-| **Virtual environment activation failure (PowerShell)** | Script execution policy blocks `.ps1`. Run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` once in PowerShell, then retry `.venv\Scripts\Activate.ps1`. |
-| **Missing Django / Python packages** | `.venv` isn't activated or dependencies weren't installed. Confirm `(.venv)` appears in your prompt and run `pip install -r requirements.txt`. |
-| **PostgreSQL connection refused** | PostgreSQL service isn't running or `POSTGRES_PORT` is wrong. Start the PostgreSQL service and confirm the host/port in `.env` matches your installation (`5432` default). |
-| **Database authentication failure** | `POSTGRES_USER` or `POSTGRES_PASSWORD` in `.env` doesn't match PostgreSQL, or `pg_hba.conf` expects a password. Re-check the user password created in Step 5 and confirm no typos or extra spaces in `.env`. |
-| **Redis unavailable** | Redis isn't started or wrong URL. Start Redis (Step 6), test `redis-cli ping`, and verify `REDIS_URL`, `CELERY_BROKER_URL`, and `CELERY_RESULT_BACKEND` in `.env`. |
-| **Celery worker not processing tasks** | Worker terminal isn't running, isn't using the same `.env`/Redis, or on Windows was started without `--pool=solo`. Restart with `celery -A config worker --loglevel=info --pool=solo`. |
-| **Missing environment variables** | `.env` wasn't created or `DJANGO_SECRET_KEY`/`POSTGRES_PASSWORD` are unset (production mode rejects weak defaults). Copy `.env.example` to `.env` and populate values. |
-| **OpenAI / Gemini API authentication failure** | `AI_PROVIDER_MODE=live` with blank, invalid, or quota-exhausted keys. Use `AI_PROVIDER_MODE=mock` for free learning, or verify keys and billing in `.env`. |
-| **WeasyPrint / PDF errors** | Missing GTK3/Pango/Cairo DLLs (common on Windows). Install GTK3 or set `WEASYPRINT_BINARY` in `.env` to the official WeasyPrint Windows executable (Step 11). |
-| **Static files not loading** | CSS/JS missing when `DJANGO_DEBUG=False` or browser cached old files. Ensure `DJANGO_DEBUG=True` locally, or run `python manage.py collectstatic` and hard-refresh (`Ctrl+Shift+R`). |
-| **Migration conflicts** | Multiple unapplied or conflicting migrations. Inspect with `python manage.py showmigrations` and apply cleanly with `python manage.py migrate`. Do **not** delete migration files or drop the database. |
-| **Port 8000 already in use** | Another server is listening on port `8000`. Stop the other process or run `python manage.py runserver 8001` (and update `CSRF_TRUSTED_ORIGINS` if needed). |
-
----
-
-## 7. Alternative Setup: Docker Compose
-
-If you prefer running PostgreSQL, Redis, Django (`gunicorn`), Celery worker, and Celery Beat via containers:
+### Alternative Setup: Docker Compose
 
 ```bash
 cp .env.example .env
-# Edit .env (set DJANGO_SECRET_KEY and POSTGRES_PASSWORD)
+# Edit .env (set DJANGO_SECRET_KEY, POSTGRES_PASSWORD, and optional GOOGLE_TOKEN_ENCRYPTION_KEY)
 docker compose up --build
 ```
-
 In a second terminal:
-
 ```bash
 docker compose exec web python manage.py create_admin --username admin --email admin@example.com
-# Optional dev-only sample data:
-docker compose exec web python manage.py seed_demo_data
+```
+Inside Docker, `docker-compose.yml` automatically sets `POSTGRES_HOST=db` and Redis URLs to `redis://redis:6379/0` (broker) and `/1` (result backend).
+
+### Common Troubleshooting
+
+| Issue | Resolution |
+|---|---|
+| PowerShell blocks `.venv\Scripts\Activate.ps1` | Run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` once. |
+| `PostgreSQL connection refused` | Confirm the PostgreSQL service is running and `POSTGRES_PORT` in `.env` matches your server. |
+| `Celery worker not picking up tasks` | Confirm Redis is running (`redis-cli ping`), `.env` matches across terminals, and on Windows use `--pool=solo`. |
+| `WeasyPrint / PDF DLL error` on Windows | Install the GTK3 runtime **or** set `WEASYPRINT_BINARY` in `.env` to the official WeasyPrint standalone `.exe`. |
+| `google_integrations.W001` warning | Generate a Fernet key and set `GOOGLE_TOKEN_ENCRYPTION_KEY` identically across web, worker, and beat. |
+| `No changes detected` vs. migration conflicts | Check `python manage.py showmigrations` and apply cleanly with `python manage.py migrate`. |
+
+---
+
+## 6. Environment Variable Configuration
+
+All variables below are read directly in `config/settings.py` (and `apps/reports/services/pdf_generator.py` / `tests/test_live_api_optional.py`). Copy `.env.example` to `.env` and **never commit `.env` or real secrets**.
+
+### Required / Core Configuration
+
+| Variable | Default in Code | Required? | Description |
+|---|---|---|---|
+| `DJANGO_ENV` *(alias: `ENVIRONMENT`)* | `development` | Prod: Yes | `development` or `production`. Production enforces `DJANGO_DEBUG=False`, strong secret key, non-default DB password, and `GOOGLE_TOKEN_ENCRYPTION_KEY`. |
+| `DJANGO_SECRET_KEY` | dev placeholder (when `DEBUG=True`) | **Yes** (≥32 chars if `not DEBUG`) | Cryptographic signing key (`secrets.token_urlsafe(50)`). |
+| `DJANGO_DEBUG` | `True` (dev) / `False` (prod) | Prod: `False` | Must be `False` when `DJANGO_ENV=production`. |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,testserver` | Prod: Yes | Comma-separated allowed hostnames. |
+| `CSRF_TRUSTED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | Prod: Yes | Comma-separated HTTPS/HTTP origins for CSRF validation. |
+| `TIME_ZONE` | `Asia/Kolkata` | Recommended | Default IANA timezone for Django & Celery Beat. |
+| `LOG_LEVEL` | `INFO` | No | Console logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
+| `POSTGRES_DB` | `geo_intelligence` | Yes (PG) | PostgreSQL database name. |
+| `POSTGRES_USER` | `geo_user` | Yes (PG) | PostgreSQL role. |
+| `POSTGRES_PASSWORD` | `geo_dev_password` | **Prod: Yes** | Must be changed from default in production. |
+| `POSTGRES_HOST` | `localhost` | Yes (PG) | PostgreSQL host (`db` inside Docker Compose). |
+| `POSTGRES_PORT` | `5432` | Yes (PG) | PostgreSQL port. |
+| `USE_SQLITE_FOR_LOCAL` | `False` | No | Set `True` only for quick local experiments without PostgreSQL. |
+| `REDIS_URL` | `redis://localhost:6379/0` | Yes (Celery/Prod) | Redis connection URL (also fallback for broker and prod cache). |
+| `CELERY_BROKER_URL` | `REDIS_URL` | Yes (Celery) | Celery task broker URL. |
+| `CELERY_RESULT_BACKEND` | `redis://localhost:6379/1` | Yes (Celery) | Celery task result backend URL. |
+| `CACHE_URL` | *(empty)* | No | Optional dedicated Redis cache URL; if unset in prod, `REDIS_URL` is used (`LocMemCache` in dev). |
+| `RATE_LIMIT_ENABLED` | `True` | No | Toggles cache-backed rate limiting (`config/rate_limit.py`). |
+
+### AI Provider & Monitoring Configuration
+
+| Variable | Default in Code | Required? | Description |
+|---|---|---|---|
+| `AI_PROVIDER_MODE` | `mock` | Yes | `mock` (free local simulated fixtures) or `live` (real API calls). |
+| `GEMINI_API_KEY` | *(empty)* | Live Gemini only | Google Gemini API key (env-only; never stored in DB). |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | No | Gemini model identifier. |
+| `GEMINI_BASE_URL` | *(empty)* | No | Optional custom/mock base URL (e.g., local test server). |
+| `GEMINI_TIMEOUT_SECONDS` | `60` | No | Request timeout for Gemini monitoring calls. |
+| `OPENAI_API_KEY` | *(empty)* | Live OpenAI only | OpenAI API key (env-only; provider disabled by default in DB). |
+| `OPENAI_MODEL` | `gpt-4o-mini` | No | OpenAI model identifier. |
+| `OPENAI_BASE_URL` | *(empty)* | No | Optional custom/mock base URL (e.g., local test server). |
+| `OPENAI_TIMEOUT_SECONDS` | `60` | No | Request timeout for OpenAI monitoring calls. |
+| `OPENAI_REQUIRE_WEB_SEARCH` | `True` | No | Require `web_search` tool execution on OpenAI responses. |
+| `MAX_MONITORING_RETRIES` | `2` | No | Default max retry count per provider execution. |
+| `MONITORING_RATE_LIMIT_DELAY_SECONDS` | `1.0` | No | Delay between retries/executions to reduce rate-limit spikes. |
+| `CALCULATION_METHODOLOGY_VERSION` | `1.1.0` | No | Stored version tag on calculated visibility metrics. |
+| `RUN_LIVE_AI_TESTS` | `False` | No | Enables paid tests in `tests/test_live_api_optional.py`. |
+
+### Optional Google Integrations, Onboarding, Email & PDF
+
+| Variable | Default in Code | Required? | Description |
+|---|---|---|---|
+| `GOOGLE_OAUTH_CLIENT_ID` | *(empty)* | Optional | Google Cloud OAuth 2.0 Client ID (can also be configured in Admin Portal). |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | *(empty)* | Optional | Google Cloud OAuth 2.0 Client Secret (encrypted in DB if saved via Admin Portal). |
+| `GOOGLE_TOKEN_ENCRYPTION_KEY` | *(empty)* | **Prod: Error if unset** | Fernet key (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). Must match identically across web, worker, and beat. |
+| `GOOGLE_OAUTH_REDIRECT_BASE_URL` | *(empty)* | Optional | Fixed callback origin behind reverse proxies (e.g., `https://app.example.com`). |
+| `EMAIL_BACKEND` | `...console.EmailBackend` | Prod: SMTP | Prints emails to console in dev; set `django.core.mail.backends.smtp.EmailBackend` in prod. |
+| `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | `""` / `587` / `""` / `""` | SMTP only | Outgoing SMTP credentials (env-only). |
+| `EMAIL_USE_TLS` / `EMAIL_USE_SSL` / `EMAIL_TIMEOUT` | `True` / `False` / `30` | SMTP only | SMTP transport security & timeout. |
+| `DEFAULT_FROM_EMAIL` | `noreply@geointelligence.local` | Prod: Yes | Sender address for activation and report emails. |
+| `SITE_BASE_URL` | `http://localhost:8000` | Prod: Yes | Base URL embedded in activation links and emails. |
+| `PUBLIC_REGISTRATION_ENABLED` | `False` | No | Keep `False` for Request Access → Admin approval → single-use activation link. |
+| `ACCOUNT_ACTIVATION_TOKEN_HOURS` | `72` | No | Expiration window for account activation links. |
+| `ALLOW_LEGACY_UNASSIGNED_FALLBACK` | `False` | No | Keep `False` so unassigned customers do not silently receive paid plan access. |
+| `WEASYPRINT_BINARY` | *(empty)* | Windows opt. | Optional path to standalone WeasyPrint executable if GTK3 DLLs aren't installed. |
+
+---
+
+## 7. Mock Mode and Live AI Mode
+
+> **Warning:** Simulated responses generated in **Mock Mode** (`AI_PROVIDER_MODE=mock`) are **not** genuine Gemini or OpenAI search results. Never present mock metrics or answers to paying customers as real AI visibility data.
+
+### Running Without Spending API Credits (Mock Mode)
+
+- Set `AI_PROVIDER_MODE=mock` in `.env` (default in `.env.example`).
+- `integrations/provider_factory.py` returns `MockAIProvider`, producing deterministic sample answers, mentions, citations, and usage metadata using zero API calls and requiring no API keys.
+- Customer views display a clear **Demo / Preview Mode** banner and label mock runs (`is_mock=True`, `Simulated / Mock`).
+- Functional tests also include local mock HTTP servers in `tests/mock_servers/` (`mock_gemini_server.py` and `mock_openai_server.py`) that exercise provider HTTP parsing via `GEMINI_BASE_URL` / `OPENAI_BASE_URL`.
+- **Growth Plan in Mock Mode:** `apps/growth/services/ai_engine.py` skips external Gemini calls and uses the stored-data local evidence engine (`evidence_local`).
+
+### Configuring Live Gemini Mode
+
+1. Set `AI_PROVIDER_MODE=live` and provide a valid `GEMINI_API_KEY` (and `GEMINI_MODEL`, default `gemini-2.5-flash`) in `.env`.
+2. Restart Django, Celery worker, and Celery Beat so every process loads the same environment.
+3. In **Admin Portal → AI Operations → Providers**, verify **Google Gemini** is enabled (enabled by default by `monitoring/migrations/0011_seed_provider_settings.py`).
+4. **Replace placeholder pricing & credit rates before paid live monitoring:**
+   - Migrations seed **placeholder** `ProviderPricing` rows at `$0.000000` (`is_placeholder=True`, `monitoring/migrations/0007`) and **illustrative** `ProviderCreditRate` rows (`is_placeholder=True`, `subscriptions/migrations/0006`).
+   - In **Admin Portal → AI Operations → Budgets & Pricing**, enter verified contract USD per-million-token & search rates so internal spend tracking and USD budget caps reflect real costs.
+   - In **Admin Portal → AI Operations → AI Answer Credits → Rates**, replace illustrative rates with your commercial rates (non-placeholder rates are enforced for live readiness in `provider_availability.py`).
+   - Configure monthly USD budget caps, warning/critical thresholds, and emergency disable switches.
+
+### OpenAI Status & Future Activation
+
+- **OpenAI is fully integrated (`integrations/openai_provider.py`, Responses API + `web_search`) and intentionally disabled by default** (`AIProviderSetting.is_enabled=False`) for the Gemini-first launch.
+- When disabled, OpenAI is hidden from customer monitoring selection.
+- To enable later: add `OPENAI_API_KEY` and `OPENAI_MODEL` to `.env`, configure verified non-placeholder OpenAI `ProviderPricing` and `ProviderCreditRate` rows in Admin Portal, then toggle **OpenAI** on under **Admin Portal → AI Operations → Providers**.
+
+---
+
+## 8. Google Integrations
+
+Both Google integrations are **optional**, read-only inside this platform's dashboards, **consume 0 AI Answer Credits**, and enforce a strict privacy boundary: **Admin Portal manages OAuth credentials, toggles, approval flags, and aggregate sync health only—never customer queries, URLs, or GBP metrics.**
+
+### Google Search Console (Optional, Read-Only)
+
+- **Required OAuth Scope:** `https://www.googleapis.com/auth/webmasters.readonly` (read-only).
+- **Setup:** Create Google Cloud OAuth 2.0 credentials (Web Application), enable the Google Search Console API, set the redirect URI to `<origin>/integrations/google/oauth/gsc/callback/`, and configure `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and `GOOGLE_TOKEN_ENCRYPTION_KEY` in `.env` (or save credentials encrypted via **Admin Portal → Integrations & Monitoring → Google Integrations**).
+- **Customer Workflow:** Go to **Google Insights → Connections**, authorize Google, and select a verified Search Console property (`SearchConsolePropertyMapping`).
+- **Reporting:** Fetches daily `web` metrics across both `scope="overall"` and `scope="generativeAi"` (AI Overviews & AI Mode when Google returns data) plus top queries/pages/countries/devices (`SearchConsoleDailyMetric`, `SearchConsoleDimensionRow`).
+- **Sync Behavior:** Manual "Sync Now" plus daily Celery Beat task `sync-google-search-console-daily` (`04:20`).
+- **Verification Status:** Implemented and **mock-HTTP tested only**; live OAuth and live Search Console API sync have **not** been verified against production Google credentials (see [Section 12](#12-current-limitations-and-integration-status)).
+
+### Google Business Profile (Optional, Approval-Gated, Read-Only)
+
+- **External Prerequisite:** Requires **Google Business Profile API access approval** for your Google Cloud project before live usage.
+- **OAuth Permission Disclosure:** Uses `https://www.googleapis.com/auth/business.manage` because Google requires this scope for Business Profile API access; however, **this application performs strictly read-only GET/list/metric calls** and never edits listings, posts, or reviews.
+- **Approval-Gated Activation:** Disabled by default (`gbp_enabled=False`, approval pending) in `GoogleIntegrationConfig`. Customers see an activation-pending status until Admin completes the prerequisite checklist, marks GBP approved, and enables it.
+- **Sync Behavior:** Manual sync plus daily Celery Beat task `sync-google-business-profile-daily` (`04:40`), storing daily performance and monthly search keyword metrics (`BusinessProfileDailyMetric`, `BusinessProfileKeywordMetric`).
+- **Verification Status:** Implemented and **mock-HTTP tested only**; blocked externally pending Google GBP API approval.
+
+---
+
+## 9. Subscription and AI Credit System
+
+- **Manual Plans & Billing (No Payment Gateway):** Admins manage `SubscriptionPlan` definitions (seeded defaults: `Starter` 100 cr/mo, `Growth` 1,000 cr/mo, `Agency` 5,000 cr/mo), manually assign **account-wide** or **business-specific** `CustomerSubscription` records, and record offline `SubscriptionPayment` entries (`Pending`, `Partially Paid`, `Paid`, `Overdue`, `Cancelled`). Only confirmed `is_received=True` non-cancelled payments count toward collected revenue (`Outstanding = Subscription Amount − Confirmed Received Payments`).
+- **Entitlement Resolution (`apps/accounts/plans.py`):** Business-specific active subscriptions take precedence over account-wide subscriptions. Unassigned customers receive no silent paid entitlements when `ALLOW_LEGACY_UNASSIGNED_FALLBACK=False`.
+- **AI Answer Credits (Customer-Facing):**
+  - Managed via row-locked periods (`CreditBalance`) and an immutable append-only ledger (`CreditTransaction`) in `apps/subscriptions/credit_services.py`.
+  - Lifecycle per monitoring run: **Reserve** credits upfront before queueing → **Consume** per usable delivered answer → **Release** credits for failed/aborted/unrecoverable executions.
+  - Plan renewals, transitions, and hourly Beat reconciliation (`reconcile-credit-periods-and-balances`) handle credit period grants, expiries, and abandoned reservations.
+  - Customers view remaining balance, expiry, and transaction history under **Plan & Credits** (`/accounts/ai-credits/`).
+- **Internal Provider Costs (Admin-Only):**
+  - Tracked separately in `APIUsageLog`, `ProviderPricing`, `PlatformBudgetConfig`, and `CostAlert` via `apps/monitoring/services/cost_tracking.py`.
+  - Authoritative costs are stored in **USD** (8 decimal places); INR conversion is presentation-only using `PlatformBudgetConfig.usd_to_inr_rate`.
+  - Internal provider USD/INR costs, margins, and platform budget figures are **strictly separated** from customer-facing AI Answer Credits.
+
+---
+
+## 10. Testing Instructions
+
+The test suite lives in `tests/` (**23 test modules**, configured via `pytest.ini` with `DJANGO_SETTINGS_MODULE=config.settings`). By default, tests run in mock mode with **zero real AI API calls**.
+
+### Run the Full Suite (PostgreSQL Recommended)
+
+Ensure PostgreSQL is running and `.env` points to a test-capable PostgreSQL role (with DB creation permission), then run:
+
+```bash
+# Django system checks & migration consistency
+python manage.py check
+python manage.py makemigrations --check --dry-run
+
+# Full pytest suite (mocked — zero API spend)
+pytest
 ```
 
-*(Inside Docker, `docker-compose.yml` automatically overrides `POSTGRES_HOST=db` and Redis URLs to `redis://redis:6379/...`.)*
+### Targeted Test Commands
+
+```bash
+# Accounts, Request Access, activation & tenant isolation
+pytest tests/test_accounts_and_isolation.py
+
+# AI Answer Credits & immutable ledger
+pytest tests/test_ai_answer_credits.py
+
+# Internal AI cost tracking, pricing & budgets
+pytest tests/test_ai_cost_tracking.py
+
+# Provider activation & Gemini-first gating
+pytest tests/test_provider_activation.py
+
+# Phase 0 launch blockers & Phase 1–2 simplification
+pytest tests/test_phase0_launch_blockers.py tests/test_phase1_phase2_simplification.py
+
+# Google Search Console & Business Profile (mocked HTTP)
+pytest tests/test_google_search_console.py tests/test_google_business_profile.py
+
+# Growth Plan, Assistant, Tasks, Drafts & Progress
+pytest tests/test_growth_center_and_admin.py
+
+# Monitoring, Celery tasks & scheduling
+pytest tests/test_monitoring_and_scheduling.py
+
+# PDF reports & email outbox delivery
+pytest tests/test_reports_and_pdf.py
+
+# Stability & rate limiting
+pytest tests/test_stability_and_rate_limits.py
+```
+
+Quick SQLite run when PostgreSQL isn't running locally (does **not** validate PostgreSQL row-locking or `inet`/column-length constraints):
+```powershell
+# Windows PowerShell
+$env:USE_SQLITE_FOR_LOCAL="True"; pytest; Remove-Item Env:USE_SQLITE_FOR_LOCAL
+```
+
+### Testing Celery & Local Mock Servers
+
+- Start Redis + Celery worker (`--pool=solo` on Windows) + Celery Beat (Section 5, Steps 6 & 10) and trigger a run in `AI_PROVIDER_MODE=mock` to verify end-to-end queuing and HTMX progress.
+- To test HTTP provider parsing locally without real API keys, run `tests/mock_servers/mock_gemini_server.py` or `tests/mock_servers/mock_openai_server.py` and point `GEMINI_BASE_URL` / `OPENAI_BASE_URL` at them.
+
+### Browser & Optional Live API Tests
+
+- **Optional browser testing:** Playwright is not pinned in `requirements.txt`. Install separately (`pip install playwright && playwright install chromium`) and run against a local isolated server (`AI_PROVIDER_MODE=mock`).
+- **Optional live API smoke tests** *(consumes real provider credits; disabled by default)*:
+  ```powershell
+  $env:RUN_LIVE_AI_TESTS="True"
+  pytest tests/test_live_api_optional.py
+  Remove-Item Env:RUN_LIVE_AI_TESTS
+  ```
+
+### Verified Test Status
+
+- **Test collection (`2026-12-30`):** `136 tests collected` via `python -m pytest --collect-only -q`.
+- **Full PostgreSQL 16 run (`2026-12-27`, isolated ephemeral `postgres:16-alpine` + `redis:7-alpine`):** `134 passed, 2 skipped, 2 warnings` in `276.54s`.
+  - The 2 skipped tests are `tests/test_live_api_optional.py::test_live_openai_web_search` and `::test_live_gemini_google_search_grounding` (skipped because `RUN_LIVE_AI_TESTS=False`).
 
 ---
 
-## 8. Student Learning Guide
+## 11. Deployment and Operational Notes
 
-Follow this 10-stage order to understand how the entire codebase fits together:
+### Production Requirements (Implemented Guards + Operator Setup)
 
-| Stage | Topic | Files to Read First |
+1. **Environment & Secrets:** Set `DJANGO_ENV=production`, `DJANGO_DEBUG=False`, a unique random `DJANGO_SECRET_KEY` (≥32 chars), strong non-default `POSTGRES_PASSWORD`, explicit `DJANGO_ALLOWED_HOSTS`, and HTTPS `CSRF_TRUSTED_ORIGINS`. Startup intentionally fails if production guards are violated (`config/settings.py`).
+2. **HTTPS & Security Headers:** Behind TLS termination (Nginx/Caddy/load balancer), enable `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, and `SECURE_HSTS_SECONDS` (automatic when `DEBUG=False`). Review `python manage.py check --deploy` before launch (`SECURE_SSL_REDIRECT` and `SECURE_HSTS_PRELOAD` are not forced in `settings.py`).
+3. **Google Token Encryption Key:** Generate a persistent Fernet key and set `GOOGLE_TOKEN_ENCRYPTION_KEY` identically on **all** web, Celery worker, and Celery Beat processes. Production system check raises `google_integrations.E001` if unset. Losing or rotating this key without re-encryption invalidates stored OAuth tokens.
+4. **PostgreSQL Migrations & Backups:** Run `python manage.py migrate --noinput` on every release and maintain automated daily PostgreSQL backups (including `subscriptions`, `monitoring`, `google_integrations`, `growth`, `reports`, and `django_celery_beat` tables).
+5. **Redis, Celery Worker & Beat:** Supervise **exactly one** Celery Beat instance (`DatabaseScheduler`) alongside Celery workers with Redis persistence and a `noeviction` memory policy so queued tasks are not dropped.
+6. **Static Files & Media:** Run `python manage.py collectstatic --noinput` (served via WhiteNoise `CompressedManifestStaticFilesStorage`). Back up `MEDIA_ROOT` for generated PDF reports (`reports/tenant_<id>/...`).
+7. **SMTP Email Delivery:** Switch `EMAIL_BACKEND` to `django.core.mail.backends.smtp.EmailBackend` with provider credentials and verified SPF/DKIM/DMARC records for `DEFAULT_FROM_EMAIL`, and set `SITE_BASE_URL` to your HTTPS production domain.
+8. **AI Provider Pricing, Credit Rates & Budgets:** Before switching `AI_PROVIDER_MODE=live`, replace all placeholder pricing (`monitoring/migrations/0007`) and credit rates (`subscriptions/migrations/0006`) in Admin Portal, set `PlatformBudgetConfig` USD caps, and configure alerts.
+9. **Logging & Monitoring:** Application logs emit structured console output filtered by `config/logging_utils.py` (`SecretRedactionFilter`). Aggregate container logs, alert on HTTP 500s, Celery failures, stale executions, and `CostAlert` events.
+
+---
+
+## 12. Current Limitations and Integration Status
+
+This table transparently separates what is **implemented and mock/locally tested** from what still requires **live external credentials, production verification, or follow-up engineering fixes** before public launch:
+
+| Area / Integration | Current Status | Details & Required Next Step |
 |---|---|---|
-| **1** | **Django project architecture** | `config/settings.py`, `config/urls.py`, `config/celery.py`, `config/logging_utils.py` |
-| **2** | **Models & database relationships** | `apps/accounts/models.py`, `apps/businesses/models.py`, `apps/prompts/models.py`, `apps/monitoring/models.py`, `apps/subscriptions/models.py`, `apps/reports/models.py` |
-| **3** | **Authentication, roles & tenant isolation** | `apps/accounts/permissions.py`, `apps/accounts/views.py`, `apps/accounts/management/commands/create_admin.py`, `apps/businesses/mixins.py` |
-| **4** | **Business & competitor management** | `apps/businesses/views.py`, `apps/businesses/forms.py`, `apps/businesses/validators.py`, `apps/businesses/context_processors.py` |
-| **5** | **Benchmark question generation & versioning** | `apps/prompts/services/question_generator.py`, `apps/prompts/views.py`, `apps/prompts/models.py` |
-| **6** | **AI provider integrations (Mock vs. Live)** | `integrations/base_provider.py`, `integrations/provider_factory.py`, `integrations/mock_provider.py`, `integrations/openai_provider.py`, `integrations/gemini_provider.py` |
-| **7** | **Monitoring orchestration & background tasks** | `apps/monitoring/services/monitoring_orchestrator.py`, `apps/monitoring/tasks.py`, `apps/monitoring/views.py` |
-| **8** | **Brand analysis, citations & visibility metrics** | `apps/monitoring/services/brand_analyzer.py`, `apps/monitoring/services/citation_analyzer.py`, `apps/monitoring/services/visibility_engine.py` |
-| **9** | **Dashboards & historical analytics** | `apps/dashboard/views.py`, `static/js/dashboard.js`, `static/js/admin_dashboard.js`, `templates/dashboard/overview.html` |
-| **10** | **Subscriptions, manual payments, Admin Portal & PDF reports** | `apps/accounts/plans.py`, `apps/subscriptions/services.py`, `apps/admin_portal/views.py`, `apps/reports/services/report_builder.py`, `apps/reports/services/pdf_generator.py`, `apps/reports/services/email_delivery.py` |
-
-Tip: After reading each stage, inspect its matching test file inside `tests/` (for example, `tests/test_providers_parsing.py` after Stage 6) — tests document exact edge cases and expected outputs.
+| **Google Gemini (`AI_PROVIDER_MODE=live`)** | **Not live-verified** (mock-tested) | Mock responses and local HTTP mock server pass tests. Live `google_search` grounding end-to-end verification (including Vertex redirect URL resolution/length, Gemini 2.5 thinking-part filtering & token billing, real cost reconciliation, and retry behavior) is still required before commercial launch. |
+| **OpenAI (`web_search`)** | **Integrated, disabled by default** | `AIProviderSetting.is_enabled=False` via migration `0011`. Live verification skipped (`OPENAI_API_KEY` not configured, `RUN_LIVE_AI_TESTS=False`). Enable only after adding key, commercial rates, and live staging tests. |
+| **Google Search Console OAuth & API** | **Not live-verified** (mock-tested) | OAuth flow, property mapping, and daily sync (`overall` + `generativeAi`) are implemented and tested with mocked HTTP only. Live OAuth consent, real domain sync, token refresh/revocation, and production Admin settings save verification are still pending. |
+| **Google Business Profile API** | **Externally blocked (approval pending)** | Implemented as read-only and gated behind Admin approval status. Requires Google Cloud GBP API approval before activation; mock-tested only. |
+| **Celery & Redis (Production)** | **Locally verified only** | Verified locally and in ephemeral Docker PostgreSQL 16 / Redis 7 containers. Production worker supervision, Redis `noeviction`/persistence, task time limits, and DST schedule transitions have not yet been verified in production. |
+| **SMTP Email Delivery** | **Not live-verified** | Activation links and monthly report emails were verified with Django console/file-based email backends. Real production SMTP delivery, deliverability (SPF/DKIM/DMARC), and outbox retry behavior under real SMTP outages are not yet verified. |
+| **Sample Data Command (`seed_demo_data`)** | **Known caveat** | `seed_demo_data` attempts monitoring with default plan settings while migration `0011` disables OpenAI by default; adjust enabled providers or create test records via Admin/UI when seeding locally. |
+| **Placeholder Rates & Pre-Launch QA** | **Action required before live billing** | Seeded `ProviderPricing` (`$0.00`) and `ProviderCreditRate` rows are marked `is_placeholder=True` and must be replaced before live commercial billing. Complete a full staging audit (including live APIs, concurrency, mobile responsive layout, and security checks) prior to public launch. |
 
 ---
 
-## 9. Architecture & Security Rules
+## 13. Additional Documentation
 
-- **Exactly Two Roles**: `Admin` (`role=admin`) and `Customer` (`role=customer`). There is **no Super Admin** role.
-- **Manual Billing Only**: Plans are assigned manually by Admins and payments are recorded manually. There is **no payment gateway**.
-- **Strict Tenant Isolation**: Customers can only access their own businesses, prompts, monitoring runs, and reports.
-- **Production Safety Guards**: `config/settings.py` refuses to start if `DJANGO_ENV=production` with `DJANGO_DEBUG=True`, a weak/default `DJANGO_SECRET_KEY`, or a default `POSTGRES_PASSWORD`.
-- **Secret Redaction**: `config/logging_utils.py` scrubs API keys and URI credentials from log output.
-- **Safe Template Rendering & CSV Export**: Embedded JSON uses Django safe serialization, provider HTML is sanitized/escaped, and Admin CSV exports neutralize spreadsheet formulas.
-- **No Secrets in Git**: Keep `.env`, API keys, passwords, local databases, logs, and generated media strictly outside version control.
+- **Customer Product Guide (PDF):** [docs/customer-guide/GEO_Intelligence_Platform_Product_Guide.pdf](docs/customer-guide/GEO_Intelligence_Platform_Product_Guide.pdf)
+- **Customer Product Guide (DOCX):** [docs/customer-guide/GEO_Intelligence_Platform_Product_Guide.docx](docs/customer-guide/GEO_Intelligence_Platform_Product_Guide.docx)
+- **Customer Journey Diagram & Screenshots:** `docs/customer-guide/customer_journey_diagram.png` and `docs/customer-guide/screenshots/` (illustrative product walkthrough screenshots)

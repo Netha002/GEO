@@ -1,11 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Edit Question{% endblock %}
-{% block page_title %}Edit GEO Question{% endblock %}
+{% block title %}{{ business.name }} | Edit Question{% endblock %}
+{% block page_title %}Edit GEO Question &mdash; {{ business.name }}{% endblock %}
 {% block content %}
+<div class="mb-3 d-flex flex-wrap align-items-center gap-2 small text-secondary">
+  <span class="badge text-bg-light border text-dark fw-normal"><i class="bi bi-building me-1 text-primary"></i>{{ business.name }}</span>
+  <span>{{ business.category }}</span>
+  {% if business.location_label %}<span>&bull; <i class="bi bi-geo-alt"></i> {{ business.location_label }}</span>{% endif %}
+</div>
 <div class="card" style="max-width: 680px;">
   <div class="card-body p-4">
     <form method="post">
       {% csrf_token %}
+      <input type="hidden" name="business_id" value="{{ business.id }}">
       <div class="mb-3">
         <label class="form-label small fw-semibold">Question Text</label>
         {{ form.question_text }}

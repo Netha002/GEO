@@ -1,0 +1,133 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}AI Usage &amp; Costs | Admin Portal{% endblock %}
+{% block page_title %}AI Usage &amp; Cost Management ({{ period_key }}){% endblock %}
+{% block content %}
+{% include "admin_portal/_subtabs_ai.html" %}
+{% include "admin_portal/ai_usage_nav.html" %}
+
+<div class="alert alert-light border small mb-3">
+  <strong>Estimated Cost Disclosure:</strong> Costs shown below are estimated platform usage costs computed in <strong>USD</strong> from configured versioned model pricing (INR shown for display only at &#8377;{{ cfg.usd_to_inr_rate }}/USD). Always reconcile with official OpenAI and Google Cloud billing invoices. Billing timezone: <code>{{ cfg.billing_timezone }}</code>.
+</div>
+
+{% if placeholder_pricing_count %}
+<div class="alert alert-warning small mb-3">
+  <strong>Action Required:</strong> {{ placeholder_pricing_count }} active pricing rule(s) are unconfigured placeholders (<code>$0.00</code>). <a href="{% url 'admin_portal:ai_usage_pricing' %}" class="alert-link">Configure verified provider rates &rarr;</a>
+</div>
+{% endif %}
+
+{% if cfg.openai_emergency_disabled or cfg.gemini_emergency_disabled %}
+<div class="alert alert-danger small mb-3">
+  <strong>Emergency Provider Disable Active:</strong>
+  {% if cfg.openai_emergency_disabled %}<span class="badge text-bg-danger me-1">OpenAI Blocked</span>{% endif %}
+  {% if cfg.gemini_emergency_disabled %}<span class="badge text-bg-danger">Gemini Blocked</span>{% endif %}
+  <a href="{% url 'admin_portal:ai_usage_budgets' %}" class="alert-link ms-2">Manage Controls &rarr;</a>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Combined Est. AI Cost</div><div class="kpi-value text-primary mt-1">${{ overall.total_cost_usd|floatformat:4 }}</div><div class="small text-muted">Display: &#8377;{{ overall_inr|default:"0.00" }}{% if cb_pct is not None %} &bull; {{ cb_pct }}% of budget{% endif %}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">OpenAI Est. Cost</div><div class="kpi-value text-success mt-1">${{ openai.total_cost_usd|floatformat:4 }}</div><div class="small text-muted">Display: &#8377;{{ openai_inr|default:"0.00" }}{% if oa_rem is not None %} &bull; Rem: ${{ oa_rem|floatformat:2 }}{% endif %}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Gemini Est. Cost</div><div class="kpi-value text-info mt-1">${{ gemini.total_cost_usd|floatformat:4 }}</div><div class="small text-muted">Display: &#8377;{{ gemini_inr|default:"0.00" }}{% if gm_rem is not None %} &bull; Rem: ${{ gm_rem|floatformat:2 }}{% endif %}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Remaining Combined Budget</div><div class="kpi-value text-dark mt-1">{% if cb_rem is not None %}${{ cb_rem|floatformat:2 }}{% else %}Unset{% endif %}</div><div class="small text-muted">{% if cfg.monthly_combined_budget_usd %}Cap: ${{ cfg.monthly_combined_budget_usd }}{% else %}Configure in Budgets{% endif %}</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Total API Requests</div><div class="kpi-value text-dark mt-1">{{ overall.requests }}</div><div class="small text-muted">OpenAI: {{ openai.requests }} &bull; Gemini: {{ gemini.requests }}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Input / Output Tokens</div><div class="kpi-value text-dark mt-1">{{ overall.total_tokens }}</div><div class="small text-muted">{{ overall.input_tokens }} in / {{ overall.output_tokens }} out</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Billable Search Actions</div><div class="kpi-value text-dark mt-1">{{ overall.search_actions }}</div><div class="small text-muted">OA: {{ openai.search_actions }} &bull; GM queries: {{ gemini.search_queries|default:"—" }}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Failures &amp; Retries</div><div class="kpi-value text-danger mt-1">{{ overall.failed }}</div><div class="small text-muted">Retry attempts: {{ overall.retries }}</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6"><div class="card"><div class="card-header bg-white fw-semibold">Monthly Estimated Cost: OpenAI vs Gemini (USD)</div><div class="card-body position-relative" style="height: 250px;"><canvas id="aiUsageCostChart"></canvas></div></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-header bg-white fw-semibold">Monthly API Requests: OpenAI vs Gemini</div><div class="card-body position-relative" style="height: 250px;"><canvas id="aiUsageReqChart"></canvas></div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Active Spending &amp; Reliability Alerts ({{ alerts|length }})</span>
+        <a href="{% url 'admin_portal:ai_usage_budgets' %}" class="small">All Alerts &rarr;</a>
+      </div>
+      <div class="list-group list-group-flush small">
+        {% for a in alerts %}
+        <div class="list-group-item">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <span class="badge {% if a.severity == 'critical' %}text-bg-danger{% elif a.severity == 'warning' %}text-bg-warning{% else %}text-bg-info{% endif %} me-1">{{ a.severity|upper }}</span>
+              <strong>{{ a.title }}</strong>
+              <div class="text-secondary mt-1">{{ a.message }}</div>
+            </div>
+            <form method="post" action="{% url 'admin_portal:ai_usage_alert_ack' a.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'admin_portal:ai_usage' %}">
+              <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">Ack</button>
+            </form>
+          </div>
+        </div>
+        {% empty %}
+        <div class="list-group-item text-secondary text-center py-3">No unacknowledged alerts.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold">Recent Usage &amp; Cost Ledger Entries</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small align-middle">
+          <thead class="table-light"><tr><th>Time</th><th>Customer</th><th>Provider / Model</th><th>Status</th><th>Tokens</th><th>Est. USD</th><th>Basis</th><th></th></tr></thead>
+          <tbody>
+            {% for u in recent_logs %}
+            <tr>
+              <td class="text-nowrap">{{ u.logged_at|date:"d M H:i" }}</td>
+              <td>{{ u.business.owner.email|truncatechars:20 }}</td>
+              <td><span class="text-uppercase fw-semibold">{{ u.platform }}</span><div class="text-muted" style="font-size:0.72rem;">{{ u.model_identifier|default:"—" }}</div></td>
+              <td>{{ u.status }}{% if u.attempt_number > 1 %} <span class="badge text-bg-light border">#{{ u.attempt_number }}</span>{% endif %}</td>
+              <td>{{ u.total_tokens|default:"—" }}</td>
+              <td>{% if u.total_cost_usd is not None %}${{ u.total_cost_usd|floatformat:6 }}{% else %}—{% endif %}</td>
+              <td><span class="badge {% if u.cost_basis == 'estimated' %}text-bg-success{% elif u.cost_basis == 'adjusted' %}text-bg-primary{% else %}text-bg-light text-secondary border{% endif %}">{{ u.get_cost_basis_display }}</span></td>
+              <td class="text-end"><a href="{% url 'admin_portal:ai_usage_adjust_log' u.id %}" class="btn btn-outline-secondary btn-sm">Adjust</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" class="text-center text-secondary py-3">No API usage logs recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ chart_payload|json_script:"aiUsageChartPayload" }}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const el = document.getElementById("aiUsageChartPayload");
+  if (!el || typeof Chart === "undefined") return;
+  const d = JSON.parse(el.textContent);
+  new Chart(document.getElementById("aiUsageCostChart"), {
+    type: "bar",
+    data: {
+      labels: d.labels,
+      datasets: [
+        { label: "OpenAI (USD)", data: d.openai_costs, backgroundColor: "rgba(25, 135, 84, 0.75)" },
+        { label: "Gemini (USD)", data: d.gemini_costs, backgroundColor: "rgba(13, 110, 253, 0.75)" }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+  new Chart(document.getElementById("aiUsageReqChart"), {
+    type: "line",
+    data: {
+      labels: d.labels,
+      datasets: [
+        { label: "OpenAI Requests", data: d.openai_requests, borderColor: "#198754", tension: 0.25 },
+        { label: "Gemini Requests", data: d.gemini_requests, borderColor: "#0d6efd", tension: 0.25 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+});
+</script>
+{% endblock %}

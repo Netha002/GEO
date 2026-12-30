@@ -1,7 +1,15 @@
 {% extends "base.html" %}
-{% block title %}My Subscription | GEO Intelligence{% endblock %}
-{% block page_title %}My Subscription &amp; Plan Usage{% endblock %}
+{% block title %}Plan &amp; Credits | GEO Intelligence{% endblock %}
+{% block page_title %}Plan &amp; Credits{% endblock %}
 {% block content %}
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link active fw-semibold" href="{% url 'accounts:subscription' %}">Plan &amp; Payments</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="{% url 'accounts:ai_credits' %}">AI Answer Credits</a>
+  </li>
+</ul>
 {% if not has_any_active_subscription and not current_business_subs %}
 <div class="alert alert-warning small mb-3">
   {% if usage_summary.limits.subscription_status == 'unassigned' %}
@@ -97,7 +105,8 @@
         <p class="mb-2"><strong>Active Questions per Business:</strong> up to {{ usage_summary.limits.max_questions_per_business }}</p>
         <p class="mb-2"><strong>Monitoring Frequency:</strong> Minimum every {{ usage_summary.limits.min_frequency_days }} day(s)</p>
         <p class="mb-2"><strong>Monthly AI Executions:</strong> {{ usage_summary.monthly_executions_used }} / {{ usage_summary.limits.max_monthly_executions }}</p>
-        <p class="mb-0"><strong>Allowed AI Platforms:</strong> {% if usage_summary.limits.allowed_platforms %}{{ usage_summary.limits.allowed_platforms|join:", "|upper }}{% else %}None{% endif %}</p>
+        <p class="mb-2"><strong>Monthly AI Answer Credits:</strong> {{ usage_summary.limits.monthly_ai_answer_credits }} &bull; Remaining: <strong>{{ credit_data.total_available }}</strong> (<a href="{% url 'accounts:ai_credits' %}">View Credits Dashboard</a>)</p>
+        <p class="mb-0"><strong>Active AI Platforms:</strong> {% if enabled_ai_provider_names %}{{ enabled_ai_provider_names }}{% else %}None{% endif %}</p>
       </div>
     </div>
   </div>
@@ -205,10 +214,10 @@
             {% if item.subscription %}{{ item.subscription.outstanding_amount }}{% else %}—{% endif %}
           </td>
           <td>{{ item.active_questions }} / {{ item.limits.max_questions_per_business }} <div class="text-muted">({{ item.total_questions }} saved)</div></td>
-          <td>{{ item.monthly_executions_used }} / {{ item.limits.max_monthly_executions }}</td>
+          <td>{{ item.monthly_executions_used }} / {{ item.limits.max_monthly_executions }}<div class="text-muted">{{ item.limits.monthly_ai_answer_credits }} cr/mo</div></td>
           <td>
             <div>Every {{ item.limits.min_frequency_days }}d</div>
-            <div class="text-muted">{% if item.limits.allowed_platforms %}{{ item.limits.allowed_platforms|join:", "|upper }}{% else %}None{% endif %}</div>
+            <div class="text-muted">{{ enabled_ai_provider_names|default:"Google Gemini" }}</div>
           </td>
           <td>
             <div>{% if item.limits.historical_data_access %}<i class="bi bi-check-circle-fill text-success me-1"></i>{% else %}<i class="bi bi-x-circle text-secondary me-1"></i>{% endif %}History</div>

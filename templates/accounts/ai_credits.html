@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}AI Answer Credits | GEO Intelligence{% endblock %}
+{% block page_title %}AI Answer Credits{% endblock %}
+{% block content %}
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link" href="{% url 'accounts:subscription' %}">Plan &amp; Payments</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link active fw-semibold" href="{% url 'accounts:ai_credits' %}">AI Answer Credits</a>
+  </li>
+</ul>
+{% if credits.pending_grant_count %}
+<div class="alert alert-info small py-2 mb-3">
+  <i class="bi bi-clock me-1"></i>
+  {{ credits.pending_grant_count }} active subscription period{{ credits.pending_grant_count|pluralize }} {{ credits.pending_grant_count|pluralize:"is,are" }} queued for automatic credit grant during the next scheduled reconciliation run (or when you start your next visibility check).
+</div>
+{% endif %}
+<div class="alert alert-light border small mb-3">
+  <strong>How AI Answer Credits Work:</strong> Credits represent your allowance for obtaining usable AI answers for benchmark questions. Credits are reserved when monitoring begins, consumed once per usable answer, and released automatically if a provider fails after retries. Unused credits expire at the end of each billing period without rollover.
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div class="small text-secondary">Monthly Credit Allowance</div>
+      <div class="kpi-value text-primary mt-1">{{ credits.total_allowance }}</div>
+      <div class="small text-muted">{% if credits.primary_pool %}{{ credits.primary_pool.balance.period_start|date:"d M" }} &ndash; {{ credits.primary_pool.balance.period_end|date:"d M Y" }}{% else %}No active period{% endif %}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div class="small text-secondary">Credits Consumed</div>
+      <div class="kpi-value text-dark mt-1">{{ credits.total_consumed }}</div>
+      <div class="small text-muted">Usage: {{ credits.utilization_pct }}%</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div class="small text-secondary">Credits Reserved</div>
+      <div class="kpi-value text-warning mt-1">{{ credits.total_reserved }}</div>
+      <div class="small text-muted">Held for in-progress runs</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card">
+      <div class="small text-secondary">Credits Remaining</div>
+      <div class="kpi-value {% if credits.total_available <= 0 %}text-danger{% else %}text-success{% endif %} mt-1">{{ credits.total_available }}</div>
+      <div class="small text-muted">{% if credits.next_renewal_date %}Next renewal: {{ credits.next_renewal_date|date:"d M Y" }}{% else %}Contact Admin to activate{% endif %}</div>
+    </div>
+  </div>
+</div>
+
+{% if credits.total_allowance > 0 %}
+<div class="card mb-4">
+  <div class="card-body py-3">
+    <div class="d-flex justify-content-between small mb-1">
+      <span class="fw-semibold">Credit Utilization</span>
+      <span>{{ credits.utilization_pct }}% used / reserved</span>
+    </div>
+    <div class="progress" style="height: 10px;">
+      <div class="progress-bar {% if credits.utilization_pct >= 90 %}bg-danger{% elif credits.utilization_pct >= 75 %}bg-warning{% else %}bg-primary{% endif %}" role="progressbar" style="width: {{ credits.utilization_pct }}%;" aria-valuenow="{{ credits.utilization_pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if credits.pool_rows %}
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Active Credit Pools (Account-Wide &amp; Business-Specific)</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light">
+        <tr><th>Scope</th><th>Plan</th><th>Billing Period</th><th class="text-end">Allowance</th><th class="text-end">Consumed</th><th class="text-end">Reserved</th><th class="text-end">Remaining</th></tr>
+      </thead>
+      <tbody>
+        {% for row in credits.pool_rows %}
+        <tr>
+          <td><span class="badge {% if row.balance.scope == 'business' %}text-bg-info{% else %}text-bg-primary{% endif %}">{{ row.balance.scope_label }}</span></td>
+          <td>{{ row.subscription.plan_name_snapshot }}</td>
+          <td>{{ row.balance.period_start|date:"d M Y" }} &ndash; {{ row.balance.period_end|date:"d M Y" }}</td>
+          <td class="text-end">{{ row.balance.total_allowance }}</td>
+          <td class="text-end">{{ row.balance.consumed_credits }}</td>
+          <td class="text-end">{{ row.balance.reserved_credits }}</td>
+          <td class="text-end fw-semibold {% if row.balance.available_credits <= 0 %}text-danger{% else %}text-success{% endif %}">{{ row.balance.available_credits }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Consumption by AI Provider</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Provider</th><th class="text-end">Answers</th><th class="text-end">Credits Consumed</th></tr></thead>
+          <tbody>
+            {% for p in visible_providers|default:credits.provider_breakdown %}
+            <tr>
+              <td class="fw-semibold">{{ p.label }}</td>
+              <td class="text-end">{{ p.answers }}</td>
+              <td class="text-end fw-semibold">{{ p.credits }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Usage by Business</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Business</th><th>Pool Scope</th><th class="text-end">Answers</th>{% if show_openai %}<th class="text-end">OpenAI</th>{% endif %}{% if show_gemini %}<th class="text-end">Gemini</th>{% endif %}<th class="text-end">Total Credits</th></tr></thead>
+          <tbody>
+            {% for b in credits.business_rows %}
+            <tr>
+              <td class="fw-semibold">{{ b.business.name }}</td>
+              <td>{{ b.scope_label }}</td>
+              <td class="text-end">{{ b.answers }}</td>
+              {% if show_openai %}<td class="text-end">{{ b.openai_credits }}</td>{% endif %}
+              {% if show_gemini %}<td class="text-end">{{ b.gemini_credits }}</td>{% endif %}
+              <td class="text-end fw-semibold">{{ b.total_credits }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-secondary py-3">No businesses registered yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white fw-semibold">Recent Credit Transactions</div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 small align-middle">
+      <thead class="table-light"><tr><th>Timestamp</th><th>Scope / Business</th><th>Type</th><th>Provider</th><th class="text-end">Amount</th><th class="text-end">Remaining After</th><th>Description</th></tr></thead>
+      <tbody>
+        {% for tx in credits.recent_transactions %}
+        <tr>
+          <td class="text-nowrap">{{ tx.created_at|date:"d M Y H:i" }}</td>
+          <td>{{ tx.business_name_snapshot|default:"Account-Wide" }}</td>
+          <td><span class="badge text-bg-light border">{{ tx.get_transaction_type_display }}</span></td>
+          <td>{{ tx.provider|upper|default:"—" }}</td>
+          <td class="text-end fw-semibold {% if tx.credit_amount < 0 %}text-danger{% elif tx.credit_amount > 0 %}text-success{% endif %}">{{ tx.credit_amount }}</td>
+          <td class="text-end">{{ tx.resulting_balance }}</td>
+          <td style="max-width: 300px;">{{ tx.reason }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary py-3">No credit transactions recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

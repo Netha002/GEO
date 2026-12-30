@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}Google Insights | {{ business.name }}{% endblock %}
+{% block page_title %}Google Insights &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link" href="{% url 'google_integrations:gsc_dashboard' business.id %}"><i class="bi bi-google me-1"></i>Google Search</a>
+  </li>
+  {% if show_gbp_nav %}
+  <li class="nav-item">
+    <a class="nav-link" href="{% url 'google_integrations:gbp_dashboard' business.id %}"><i class="bi bi-geo-alt me-1"></i>Local Business Profile</a>
+  </li>
+  {% endif %}
+  <li class="nav-item">
+    <a class="nav-link active fw-semibold" href="{% url 'google_integrations:connections' business.id %}"><i class="bi bi-plug me-1"></i>Connections</a>
+  </li>
+</ul>
+<div class="alert alert-light border small mb-4">
+  <i class="bi bi-shield-lock text-primary me-1"></i>
+  <strong>Optional, Read-Only &amp; Encrypted:</strong> Connecting Google Search Console or Google Business Profile is optional.
+  You can continue using Gemini AI monitoring without connecting either service. OAuth tokens are encrypted at rest and never shared across customers.
+  <strong>Data syncing consumes 0 AI Answer Credits.</strong>
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- Google Search Console Card -->
+  <div class="col-lg-6">
+    <div class="card h-100 {% if gsc_mapping %}border-success{% endif %}">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <div class="fw-semibold"><i class="bi bi-google text-primary me-1"></i> Google Search Console</div>
+        {% if gsc_mapping and gsc_mapping.is_active %}
+          <span class="badge text-bg-success">Connected</span>
+        {% else %}
+          <span class="badge text-bg-secondary">Not Connected</span>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        <p class="small text-secondary">
+          Track organic impressions, clicks, CTR, average position, top queries/pages, and Google Search AI Overviews &amp; AI Mode performance.
+          Uses least-privilege read-only scope (<code>webmasters.readonly</code>).
+        </p>
+
+        {% if gsc_mapping %}
+        <div class="bg-light rounded p-3 small mb-3">
+          <div><span class="text-secondary">Property:</span> <strong>{{ gsc_mapping.site_url }}</strong></div>
+          <div><span class="text-secondary">Domain Check:</span> <span class="badge text-bg-light border">{{ gsc_mapping.get_domain_match_status_display }}</span></div>
+          <div><span class="text-secondary">Last Sync:</span> {% if gsc_mapping.last_synced_at %}{{ gsc_mapping.last_synced_at|date:"d M Y H:i" }}{% else %}Not synced yet{% endif %}</div>
+          <div><span class="text-secondary">Sync Status:</span> <span class="badge {% if gsc_mapping.last_sync_status == 'success' %}text-bg-success{% elif gsc_mapping.last_sync_status == 'partial' %}text-bg-warning{% elif gsc_mapping.last_sync_status == 'never' %}text-bg-secondary{% else %}text-bg-danger{% endif %}">{{ gsc_mapping.last_sync_status|title }}</span></div>
+          {% if gsc_mapping.data_start_date and gsc_mapping.data_end_date %}
+          <div><span class="text-secondary">Reporting Window:</span> {{ gsc_mapping.data_start_date|date:"d M Y" }} &ndash; {{ gsc_mapping.data_end_date|date:"d M Y" }}</div>
+          {% endif %}
+          {% if gsc_mapping.last_sync_error %}
+          <div class="text-danger mt-2"><i class="bi bi-exclamation-triangle me-1"></i>{{ gsc_mapping.last_sync_error }}</div>
+          {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <a href="{% url 'google_integrations:gsc_dashboard' business.id %}" class="btn btn-primary btn-sm">View Search Performance</a>
+          {% if gsc_ready %}
+          <form method="post" action="{% url 'google_integrations:gsc_sync' business.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="business_id" value="{{ business.id }}">
+            <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Sync Now</button>
+          </form>
+          <a href="{% url 'google_integrations:gsc_select_property' business.id %}" class="btn btn-outline-secondary btn-sm">Change Property</a>
+          {% else %}
+          <span class="badge text-bg-warning text-dark">Sync paused &mdash; historical data preserved</span>
+          {% endif %}
+          <form method="post" action="{% url 'google_integrations:gsc_disconnect' business.id %}" data-confirm="Disconnect Google Search Console from {{ business.name }} and delete stored Search Console metrics for this business?">
+            {% csrf_token %}
+            <input type="hidden" name="business_id" value="{{ business.id }}">
+            <input type="hidden" name="delete_synced_data" value="1">
+            <button type="submit" class="btn btn-outline-danger btn-sm">Disconnect</button>
+          </form>
+        </div>
+        {% else %}
+          {% if gsc_ready %}
+            <div class="d-flex flex-wrap gap-2">
+              <form method="post" action="{% url 'google_integrations:oauth_start' 'gsc' business.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ business.id }}">
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-link-45deg me-1"></i>Connect Google Search Console</button>
+              </form>
+              {% if gsc_connection %}
+              <a href="{% url 'google_integrations:gsc_select_property' business.id %}" class="btn btn-outline-primary btn-sm">Select Property from Existing Account</a>
+              {% endif %}
+            </div>
+          {% else %}
+            <div class="alert alert-warning small mb-0">
+              <strong>Activation Pending:</strong>
+              <ul class="mb-0 mt-1 ps-3">
+                {% for issue in gsc_issues %}<li>{{ issue }}</li>{% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Business Profile Card -->
+  <div class="col-lg-6">
+    <div class="card h-100 {% if gbp_mapping %}border-success{% endif %}">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <div class="fw-semibold"><i class="bi bi-geo-alt text-success me-1"></i> Google Business Profile</div>
+        {% if gbp_mapping and gbp_mapping.is_active %}
+          <span class="badge text-bg-success">Connected (Read-Only)</span>
+        {% elif not gbp_ready %}
+          <span class="badge text-bg-warning text-dark">Activation Pending</span>
+        {% else %}
+          <span class="badge text-bg-secondary">Not Connected</span>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        <p class="small text-secondary">
+          Track Google Search &amp; Maps impressions, monthly search keywords, website clicks, call clicks, direction requests, and profile completeness.
+          <strong>Read-only integration:</strong> Google Business Profile APIs only provide the <code>business.manage</code> OAuth scope, so Google's consent screen displays management wording &mdash; however, GEO Intelligence Platform strictly executes read-only <code>GET</code> requests and never edits listings, posts, hours, or reviews.
+        </p>
+
+        {% if gbp_mapping %}
+        <div class="bg-light rounded p-3 small mb-3">
+          <div><span class="text-secondary">Location:</span> <strong>{{ gbp_mapping.location_title|default:gbp_mapping.location_name }}</strong></div>
+          {% if gbp_mapping.primary_category %}<div><span class="text-secondary">Category:</span> {{ gbp_mapping.primary_category }}</div>{% endif %}
+          <div><span class="text-secondary">Last Sync:</span> {% if gbp_mapping.last_synced_at %}{{ gbp_mapping.last_synced_at|date:"d M Y H:i" }}{% else %}Not synced yet{% endif %}</div>
+          <div><span class="text-secondary">Sync Status:</span> <span class="badge {% if gbp_mapping.last_sync_status == 'success' %}text-bg-success{% elif gbp_mapping.last_sync_status == 'partial' %}text-bg-warning{% elif gbp_mapping.last_sync_status == 'never' %}text-bg-secondary{% else %}text-bg-danger{% endif %}">{{ gbp_mapping.last_sync_status|title }}</span></div>
+          {% if gbp_mapping.last_sync_error %}
+          <div class="text-danger mt-2"><i class="bi bi-exclamation-triangle me-1"></i>{{ gbp_mapping.last_sync_error }}</div>
+          {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <a href="{% url 'google_integrations:gbp_dashboard' business.id %}" class="btn btn-primary btn-sm">View Local Performance</a>
+          {% if gbp_ready %}
+          <form method="post" action="{% url 'google_integrations:gbp_sync' business.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="business_id" value="{{ business.id }}">
+            <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Sync Now</button>
+          </form>
+          <a href="{% url 'google_integrations:gbp_select_location' business.id %}" class="btn btn-outline-secondary btn-sm">Change Location</a>
+          {% else %}
+          <span class="badge text-bg-warning text-dark">Sync paused &mdash; approval pending or disabled</span>
+          {% endif %}
+          <form method="post" action="{% url 'google_integrations:gbp_disconnect' business.id %}" data-confirm="Disconnect Google Business Profile from {{ business.name }} and delete stored local metrics for this business?">
+            {% csrf_token %}
+            <input type="hidden" name="business_id" value="{{ business.id }}">
+            <input type="hidden" name="delete_synced_data" value="1">
+            <button type="submit" class="btn btn-outline-danger btn-sm">Disconnect</button>
+          </form>
+        </div>
+        {% else %}
+          {% if gbp_ready %}
+            <div class="d-flex flex-wrap gap-2">
+              <form method="post" action="{% url 'google_integrations:oauth_start' 'gbp' business.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ business.id }}">
+                <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-link-45deg me-1"></i>Connect Google Business Profile</button>
+              </form>
+              {% if gbp_connection %}
+              <a href="{% url 'google_integrations:gbp_select_location' business.id %}" class="btn btn-outline-success btn-sm">Select Location from Existing Account</a>
+              {% endif %}
+            </div>
+          {% else %}
+            <div class="alert alert-warning small mb-0">
+              <strong>Google Business Profile API Approval Pending:</strong>
+              Google requires approved API access before live customer connections can start.
+              <ul class="mb-0 mt-1 ps-3">
+                {% for issue in gbp_issues %}<li>{{ issue }}</li>{% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Sync History (collapsed technical details) -->
+<details class="card">
+  <summary class="card-header bg-white fw-semibold small" style="cursor:pointer;">View Sync History ({{ recent_syncs|length }})</summary>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Service</th>
+          <th>Status</th>
+          <th>Date Range</th>
+          <th class="text-end">API Calls</th>
+          <th class="text-end">Rows Synced</th>
+          <th>Started</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in recent_syncs %}
+        <tr>
+          <td>{{ s.get_service_type_display }}</td>
+          <td><span class="badge {% if s.status == 'success' %}text-bg-success{% elif s.status == 'partial' %}text-bg-warning{% else %}text-bg-danger{% endif %}">{{ s.get_status_display }}</span></td>
+          <td>{% if s.date_start and s.date_end %}{{ s.date_start|date:"d M" }} &ndash; {{ s.date_end|date:"d M Y" }}{% else %}&mdash;{% endif %}</td>
+          <td class="text-end">{{ s.api_calls_count }}</td>
+          <td class="text-end">{{ s.rows_synced }}</td>
+          <td>{{ s.started_at|date:"d M Y H:i" }}</td>
+          <td class="text-secondary">{{ s.error_message|default:"OK"|truncatechars:100 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary py-3">No syncs recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endblock %}

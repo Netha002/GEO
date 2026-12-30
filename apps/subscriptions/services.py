@@ -130,7 +130,26 @@ def sync_expired_subscriptions(today: Optional[date] = None) -> int:
                 new_amount=locked.subscription_amount,
                 notes=f"Automatically marked expired on {ref_date.isoformat()} (expiry was {locked.expiry_date.isoformat()}).",
             )
+            try:
+                from apps.subscriptions.credit_services import _expire_balance_locked
+                from apps.subscriptions.models import CreditBalance
+
+                for bal in CreditBalance.objects.select_for_update().filter(subscription=locked, is_expired=False):
+                    _expire_balance_locked(
+                        bal,
+                        reason=f"Unused credits expired when subscription expired on {ref_date.isoformat()}.",
+                        idempotency_key=f"expiry:{bal.id}",
+                        mark_expired=True,
+                    )
+            except Exception:
+                pass
             count += 1
+    try:
+        from apps.subscriptions.credit_services import expire_due_credit_balances
+
+        expire_due_credit_balances(today=ref_date)
+    except Exception:
+        pass
     return count
 
 
@@ -363,6 +382,10 @@ def assign_subscription(
     if business is None:
         _sync_profile_fallback_fields(customer, plan)
 
+    from apps.subscriptions.credit_services import handle_subscription_transition_credits
+
+    handle_subscription_transition_credits(previous_sub, sub, change_action, actor=actor)
+
     log_admin_action(
         actor=actor,
         action=f"subscription.{change_action}",
@@ -458,6 +481,18 @@ def deactivate_subscription(
     locked.is_current = False
     locked.save(update_fields=["status", "is_current", "updated_at"])
 
+    from apps.subscriptions.credit_services import _expire_balance_locked
+    from apps.subscriptions.models import CreditBalance
+
+    for bal in CreditBalance.objects.select_for_update().filter(subscription=locked, is_expired=False):
+        _expire_balance_locked(
+            bal,
+            reason=reason or "Unused credits expired upon subscription deactivation.",
+            actor=actor,
+            idempotency_key=f"expiry:deact:{bal.id}",
+            mark_expired=True,
+        )
+
     SubscriptionHistory.objects.create(
         subscription=locked,
         customer=locked.customer,
@@ -522,6 +557,17 @@ def deactivate_subscriptions_for_deleted_business(
         sub.save(update_fields=["scope", "business_name_snapshot", "is_current", "status", "updated_at"])
 
         if needs_deactivation:
+            from apps.subscriptions.credit_services import _expire_balance_locked
+            from apps.subscriptions.models import CreditBalance
+
+            for bal in CreditBalance.objects.select_for_update().filter(subscription=sub, is_expired=False):
+                _expire_balance_locked(
+                    bal,
+                    reason=f"Business '{name}' deleted; business-specific credits expired (never converted to account-wide).",
+                    actor=actor,
+                    idempotency_key=f"expiry:bizdel:{bal.id}",
+                    mark_expired=True,
+                )
             SubscriptionHistory.objects.create(
                 subscription=sub,
                 customer=sub.customer,

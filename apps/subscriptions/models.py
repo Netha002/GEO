@@ -29,6 +29,51 @@ class SubscriptionPlan(models.Model):
         help_text="Minimum interval in days between automated monitoring runs (1=daily, 3=every 3 days, 7=weekly).",
     )
     monthly_execution_limit = models.PositiveIntegerField(default=100)
+    monthly_questions_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Optional monthly cap on benchmark questions processed (blank = unlimited).",
+    )
+    max_questions_per_run = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Optional cap on questions included in a single monitoring run (blank = unlimited).",
+    )
+    monthly_openai_request_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Optional monthly cap on OpenAI API requests (blank = unlimited).",
+    )
+    monthly_gemini_request_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Optional monthly cap on Gemini API requests (blank = unlimited).",
+    )
+    monthly_search_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Optional monthly cap on combined billable search/grounding actions (blank = unlimited).",
+    )
+    max_retry_attempts = models.PositiveSmallIntegerField(
+        default=2,
+        help_text="Maximum retry attempts per provider execution after initial attempt.",
+    )
+    monthly_ai_budget_usd = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Optional monthly estimated AI usage budget in USD (blank = unlimited).",
+    )
+    monthly_ai_answer_credits = models.PositiveIntegerField(
+        default=0,
+        help_text="Monthly AI Answer Credits granted per active subscription billing period (0 = none configured).",
+    )
+    monthly_ai_question_gen_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Optional monthly limit on AI-assisted benchmark question generation calls (blank = unlimited).",
+    )
     historical_data_access = models.BooleanField(default=True)
     competitor_analytics_enabled = models.BooleanField(default=True)
     monthly_pdf_reports = models.BooleanField(default=True)
@@ -49,6 +94,15 @@ class SubscriptionPlan(models.Model):
             "allowed_platforms": [str(p).strip().lower() for p in platforms if str(p).strip()],
             "monitoring_frequency_days": max(1, int(self.monitoring_frequency_days)),
             "monthly_execution_limit": int(self.monthly_execution_limit),
+            "monthly_questions_limit": int(self.monthly_questions_limit) if self.monthly_questions_limit is not None else None,
+            "max_questions_per_run": int(self.max_questions_per_run) if self.max_questions_per_run is not None else None,
+            "monthly_openai_request_limit": int(self.monthly_openai_request_limit) if self.monthly_openai_request_limit is not None else None,
+            "monthly_gemini_request_limit": int(self.monthly_gemini_request_limit) if self.monthly_gemini_request_limit is not None else None,
+            "monthly_search_limit": int(self.monthly_search_limit) if self.monthly_search_limit is not None else None,
+            "max_retry_attempts": int(self.max_retry_attempts) if self.max_retry_attempts is not None else 2,
+            "monthly_ai_budget_usd": str(self.monthly_ai_budget_usd) if self.monthly_ai_budget_usd is not None else None,
+            "monthly_ai_answer_credits": int(self.monthly_ai_answer_credits or 0),
+            "monthly_ai_question_gen_limit": int(self.monthly_ai_question_gen_limit) if self.monthly_ai_question_gen_limit is not None else None,
             "historical_data_access": bool(self.historical_data_access),
             "competitor_analytics_enabled": bool(self.competitor_analytics_enabled),
             "monthly_pdf_reports": bool(self.monthly_pdf_reports),
@@ -444,3 +498,302 @@ class AdminAuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"[{self.action}] {self.target_type}:{self.target_id}"
+
+
+class ProviderCreditRate(models.Model):
+    """Admin-configurable, effective-dated AI Answer Credit rate per provider, model, operation & search mode."""
+
+    OP_ANSWER = "answer"
+    OP_QUESTION_GEN = "question_generation"
+    OP_REPORT_GEN = "report_generation"
+    OP_GROWTH_ASSISTANT = "growth_assistant"
+    OP_CONTENT_ASSIST = "content_assist"
+    OPERATION_CHOICES = [
+        (OP_ANSWER, "Benchmark Answer"),
+        (OP_QUESTION_GEN, "AI Question Generation"),
+        (OP_REPORT_GEN, "AI Report Generation"),
+        (OP_GROWTH_ASSISTANT, "AI Growth Assistant"),
+        (OP_CONTENT_ASSIST, "AI Roadmap & Content Assist"),
+    ]
+
+    SEARCH_ENABLED = "search_enabled"
+    SEARCH_NON_SEARCH = "non_search"
+    SEARCH_ANY = "any"
+    SEARCH_MODE_CHOICES = [
+        (SEARCH_ENABLED, "Search / Grounding Enabled"),
+        (SEARCH_NON_SEARCH, "Non-Search"),
+        (SEARCH_ANY, "Any Mode"),
+    ]
+
+    provider = models.CharField(max_length=32, db_index=True)
+    model = models.CharField(max_length=120, db_index=True)
+    operation_type = models.CharField(max_length=32, choices=OPERATION_CHOICES, default=OP_ANSWER, db_index=True)
+    search_mode = models.CharField(max_length=24, choices=SEARCH_MODE_CHOICES, default=SEARCH_ENABLED, db_index=True)
+    version_label = models.CharField(max_length=40, help_text="Unique version identifier (e.g. v1-default).")
+    credits_per_unit = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        help_text="Customer-facing AI Answer Credits charged per successful usable answer.",
+    )
+    effective_from = models.DateField(default=timezone.localdate, db_index=True)
+    effective_to = models.DateField(null=True, blank=True, db_index=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+    is_placeholder = models.BooleanField(
+        default=False,
+        help_text="True for illustrative seeded rates that Admin should verify before production launch.",
+    )
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="created_credit_rates",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="updated_credit_rates",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "subscriptions_provider_credit_rate"
+        ordering = ["provider", "model", "operation_type", "-effective_from", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "model", "operation_type", "search_mode", "version_label"],
+                name="uniq_credit_rate_version",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.provider}/{self.model} [{self.operation_type}/{self.search_mode}] = {self.credits_per_unit} cr ({self.version_label})"
+
+
+class CreditBalance(models.Model):
+    """Authoritative period-scoped AI Answer Credit pool locked via SELECT FOR UPDATE on every mutation."""
+
+    subscription = models.ForeignKey(
+        CustomerSubscription,
+        on_delete=models.PROTECT,
+        related_name="credit_balances",
+    )
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="credit_balances",
+    )
+    scope = models.CharField(
+        max_length=20,
+        choices=CustomerSubscription.SCOPE_CHOICES,
+        default=CustomerSubscription.SCOPE_ACCOUNT,
+        db_index=True,
+    )
+    business = models.ForeignKey(
+        "businesses.Business",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="credit_balances",
+    )
+    business_name_snapshot = models.CharField(max_length=255, blank=True, default="")
+    period_start = models.DateField(db_index=True)
+    period_end = models.DateField(db_index=True)
+    granted_credits = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    bonus_credits = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    reserved_credits = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    consumed_credits = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    released_credits = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    expired_credits = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    available_credits = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    is_expired = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "subscriptions_credit_balance"
+        ordering = ["-period_start", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subscription", "period_start", "period_end"],
+                name="uniq_credit_balance_sub_period",
+            ),
+            models.CheckConstraint(condition=models.Q(available_credits__gte=0), name="chk_credit_avail_nonneg"),
+            models.CheckConstraint(condition=models.Q(reserved_credits__gte=0), name="chk_credit_reserved_nonneg"),
+            models.CheckConstraint(condition=models.Q(consumed_credits__gte=0), name="chk_credit_consumed_nonneg"),
+        ]
+        indexes = [
+            models.Index(fields=["customer", "scope", "-period_start"], name="cred_bal_cust_sc_dt_idx"),
+            models.Index(fields=["business", "-period_start"], name="cred_bal_biz_dt_idx"),
+        ]
+
+    @property
+    def total_allowance(self) -> Decimal:
+        return (self.granted_credits or Decimal("0.00")) + (self.bonus_credits or Decimal("0.00"))
+
+    @property
+    def utilization_pct(self) -> float:
+        tot = self.total_allowance
+        if not tot or tot <= Decimal("0.00"):
+            return 0.0
+        used = (self.consumed_credits or Decimal("0.00")) + (self.reserved_credits or Decimal("0.00"))
+        return min(100.0, round(float((used / tot) * Decimal("100")), 1))
+
+    @property
+    def scope_label(self) -> str:
+        if self.scope == CustomerSubscription.SCOPE_BUSINESS:
+            if self.business_id and self.business:
+                return self.business.name
+            if self.business_name_snapshot:
+                return f"{self.business_name_snapshot} (Deleted)"
+            return "Business-Specific (Deleted)"
+        return "Account-Wide"
+
+    def __str__(self) -> str:
+        return f"Credits {self.customer.username} [{self.scope_label}] {self.period_start}..{self.period_end} avail={self.available_credits}"
+
+
+_SET_NULL_TX_FIELDS = frozenset({
+    "business", "business_id",
+    "monitoring_run", "monitoring_run_id",
+    "provider_execution", "provider_execution_id",
+    "credit_rate", "credit_rate_id",
+    "actor", "actor_id",
+})
+
+
+class ImmutableCreditTransactionQuerySet(models.QuerySet):
+    """Prevent bulk deletion or financial mutation of immutable CreditTransaction ledger records."""
+
+    def delete(self):
+        raise ValueError(
+            "CreditTransaction ledger records are immutable and cannot be bulk-deleted; "
+            "create compensating adjustment transactions instead."
+        )
+
+    def update(self, **kwargs):
+        # Allow Django Collector SET_NULL only for optional nullable FK references.
+        if kwargs and set(kwargs.keys()).issubset(_SET_NULL_TX_FIELDS) and all(v is None for v in kwargs.values()):
+            return super().update(**kwargs)
+        raise ValueError(
+            "CreditTransaction ledger records are immutable and cannot be bulk-updated; "
+            "create compensating adjustment transactions instead."
+        )
+
+
+class ImmutableCreditTransactionManager(models.Manager.from_queryset(ImmutableCreditTransactionQuerySet)):
+    pass
+
+
+class CreditTransaction(models.Model):
+    """Immutable ledger capturing every AI Answer Credit grant, reservation, consumption, release, expiry & adjustment."""
+
+    TX_MONTHLY_GRANT = "monthly_grant"
+    TX_RESERVATION = "reservation"
+    TX_CONSUMPTION = "consumption"
+    TX_RELEASE = "release"
+    TX_EXPIRY = "expiry"
+    TX_ADMIN_ADJUSTMENT = "admin_adjustment"
+    TX_BONUS_GRANT = "bonus_grant"
+    TX_CORRECTION = "correction"
+    TX_TYPE_CHOICES = [
+        (TX_MONTHLY_GRANT, "Monthly Grant"),
+        (TX_RESERVATION, "Credit Reservation"),
+        (TX_CONSUMPTION, "Credit Consumption"),
+        (TX_RELEASE, "Reservation Release"),
+        (TX_EXPIRY, "Expiry"),
+        (TX_ADMIN_ADJUSTMENT, "Admin Adjustment"),
+        (TX_BONUS_GRANT, "Manual Bonus Grant"),
+        (TX_CORRECTION, "Manual Credit Correction"),
+    ]
+
+    balance = models.ForeignKey(
+        CreditBalance,
+        on_delete=models.PROTECT,
+        related_name="transactions",
+    )
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="credit_transactions",
+    )
+    business = models.ForeignKey(
+        "businesses.Business",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="credit_transactions",
+    )
+    business_name_snapshot = models.CharField(max_length=255, blank=True, default="")
+    subscription = models.ForeignKey(
+        CustomerSubscription,
+        on_delete=models.PROTECT,
+        related_name="credit_transactions",
+    )
+    monitoring_run = models.ForeignKey(
+        "monitoring.MonitoringRun",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="credit_transactions",
+    )
+    provider_execution = models.ForeignKey(
+        "monitoring.ProviderExecution",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="credit_transactions",
+    )
+    credit_rate = models.ForeignKey(
+        ProviderCreditRate,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="credit_transactions",
+    )
+    provider = models.CharField(max_length=32, blank=True, db_index=True)
+    model_identifier = models.CharField(max_length=120, blank=True)
+    rate_applied = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    transaction_type = models.CharField(max_length=32, choices=TX_TYPE_CHOICES, db_index=True)
+    credit_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    previous_balance = models.DecimalField(max_digits=12, decimal_places=2)
+    resulting_balance = models.DecimalField(max_digits=12, decimal_places=2)
+    reason = models.TextField(blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="acted_credit_transactions",
+    )
+    idempotency_key = models.CharField(max_length=180, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    objects = ImmutableCreditTransactionManager()
+
+    class Meta:
+        db_table = "subscriptions_credit_transaction"
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["customer", "-created_at"], name="cred_tx_cust_dt_idx"),
+            models.Index(fields=["business", "-created_at"], name="cred_tx_biz_dt_idx"),
+            models.Index(fields=["transaction_type", "-created_at"], name="cred_tx_type_dt_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding:
+            raise ValueError("CreditTransaction ledger records are immutable; create an adjustment transaction instead.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError(
+            "CreditTransaction ledger records are immutable and cannot be deleted; "
+            "create a compensating adjustment transaction instead."
+        )
+
+    def __str__(self) -> str:
+        return f"[{self.transaction_type}] {self.credit_amount} cr ({self.customer.username})"

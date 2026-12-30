@@ -107,7 +107,7 @@
 
   <div class="disclaimer">
     <strong>Measurement Scope:</strong> {{ report.disclaimer }}
-    {% if report.business.is_demo_data %}<strong> [DEMONSTRATION DATA]</strong>{% endif %}
+    {% if report.business.is_demo_data or report.is_mock_data %}<strong> [SIMULATED / DEMONSTRATION DATA]</strong>{% endif %}
   </div>
 
   <h2>1. Executive Summary</h2>
@@ -139,7 +139,7 @@
     </tr>
   </table>
 
-  <h2>3. OpenAI vs Gemini Platform Performance</h2>
+  <h2>3. {% if report.show_openai|default:report.openai_performance %}OpenAI vs Gemini Platform Performance{% else %}Google Gemini Platform Performance{% endif %}</h2>
   <table class="data">
     <thead>
       <tr>
@@ -269,5 +269,62 @@
     <li style="margin-bottom: 5px;">{{ opp }}</li>
     {% endfor %}
   </ul>
+
+  {% if report.search_console_summary %}
+  <h2>11. Google Search Console Summary (Separate Data Source)</h2>
+  <p style="font-size:9px; color:#475569;">Property: {{ report.search_console_summary.site_url }} &bull; Period: {{ report.search_console_summary.date_range }}</p>
+  <table class="data">
+    <thead><tr><th>Search Surface</th><th>Clicks</th><th>Impressions</th><th>CTR</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Traditional Google Search (Organic)</td>
+        <td>{{ report.search_console_summary.organic.clicks }}</td>
+        <td>{{ report.search_console_summary.organic.impressions }}</td>
+        <td>{% if report.search_console_summary.organic.ctr is not None %}{{ report.search_console_summary.organic.ctr }}%{% else %}N/A{% endif %}</td>
+      </tr>
+      <tr>
+        <td>Google AI Overviews &amp; AI Mode</td>
+        <td>{{ report.search_console_summary.generative_ai.clicks }}</td>
+        <td>{{ report.search_console_summary.generative_ai.impressions }}</td>
+        <td>{% if report.search_console_summary.generative_ai.ctr is not None %}{{ report.search_console_summary.generative_ai.ctr }}%{% else %}N/A{% endif %}</td>
+      </tr>
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if report.business_profile_summary %}
+  <h2>12. Google Business Profile Summary (Read-Only)</h2>
+  <table class="data">
+    <thead><tr><th>Location</th><th>Impressions</th><th>Website Clicks</th><th>Calls</th><th>Directions</th><th>Completeness</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>{{ report.business_profile_summary.location_title }}</td>
+        <td>{{ report.business_profile_summary.total_impressions|default:"—" }}</td>
+        <td>{{ report.business_profile_summary.website_clicks|default:"—" }}</td>
+        <td>{{ report.business_profile_summary.call_clicks|default:"—" }}</td>
+        <td>{{ report.business_profile_summary.direction_requests|default:"—" }}</td>
+        <td>{% if report.business_profile_summary.completeness_score is not None %}{{ report.business_profile_summary.completeness_score|floatformat:0 }}%{% else %}—{% endif %}</td>
+      </tr>
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if report.growth_tasks_completed %}
+  <h2>13. Completed Growth Tasks During Period</h2>
+  <table class="data">
+    <thead><tr><th>Task</th><th>Category</th><th>Completed</th><th>Notes</th></tr></thead>
+    <tbody>
+      {% for gt in report.growth_tasks_completed %}
+      <tr>
+        <td>{{ gt.title }}</td>
+        <td>{{ gt.category }}</td>
+        <td>{{ gt.completed_at }}</td>
+        <td>{{ gt.change_summary|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="disclaimer">{{ report.natural_variation_disclaimer }}</div>
+  {% endif %}
 </body>
 </html>

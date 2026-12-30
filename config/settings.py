@@ -60,6 +60,8 @@ INSTALLED_APPS = [
     "apps.reports.apps.ReportsConfig",
     "apps.subscriptions.apps.SubscriptionsConfig",
     "apps.admin_portal.apps.AdminPortalConfig",
+    "apps.google_integrations.apps.GoogleIntegrationsConfig",
+    "apps.growth.apps.GrowthConfig",
 ]
 
 MIDDLEWARE = [
@@ -174,6 +176,23 @@ if not DEBUG:
 
 # Redis & Celery
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CACHE_URL = os.getenv("CACHE_URL", "").strip()
+if CACHE_URL or (ENVIRONMENT == "production" and REDIS_URL):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": CACHE_URL or REDIS_URL,
+            "KEY_PREFIX": "geo_cache",
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "geo-local-cache",
+        }
+    }
+RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "True").lower() in {"1", "true", "yes"}
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/1")
 CELERY_ACCEPT_CONTENT = ["json"]
@@ -201,17 +220,37 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.reports.tasks.retry_pending_report_emails",
         "schedule": crontab(minute=45, hour="*/2"),  # Outbox retry sweep for failed/unclaimed report emails
     },
+    "reconcile-credit-periods-and-balances": {
+        "task": "apps.monitoring.tasks.reconcile_credit_periods_and_balances",
+        "schedule": crontab(minute=15, hour="*/1"),  # Hourly idempotent expiry, grants & abandoned reservation settlement
+    },
+    "sync-google-search-console-daily": {
+        "task": "apps.google_integrations.tasks.sync_all_active_gsc_mappings",
+        "schedule": crontab(minute=20, hour=4),  # Daily incremental GSC sync (zero AI credits consumed)
+    },
+    "sync-google-business-profile-daily": {
+        "task": "apps.google_integrations.tasks.sync_all_active_gbp_mappings",
+        "schedule": crontab(minute=40, hour=4),  # Daily read-only GBP sync (zero AI credits consumed)
+    },
 }
 
 # AI Provider settings (keys strictly from environment variables)
 AI_PROVIDER_MODE = os.getenv("AI_PROVIDER_MODE", "mock").lower()  # "live" or "mock"
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "").strip()
 OPENAI_TIMEOUT_SECONDS = int(os.getenv("OPENAI_TIMEOUT_SECONDS", "60"))
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_BASE_URL = os.getenv("GEMINI_BASE_URL", "").strip()
 GEMINI_TIMEOUT_SECONDS = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "60"))
+
+# Google OAuth 2.0 Integrations (Search Console & Business Profile — credentials strictly from env or Admin encrypted store)
+GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+GOOGLE_TOKEN_ENCRYPTION_KEY = os.getenv("GOOGLE_TOKEN_ENCRYPTION_KEY", "").strip()
+GOOGLE_OAUTH_REDIRECT_BASE_URL = os.getenv("GOOGLE_OAUTH_REDIRECT_BASE_URL", "").strip().rstrip("/")
 
 MAX_MONITORING_RETRIES = int(os.getenv("MAX_MONITORING_RETRIES", "2"))
 MONITORING_RATE_LIMIT_DELAY_SECONDS = float(os.getenv("MONITORING_RATE_LIMIT_DELAY_SECONDS", "1.0"))
@@ -234,6 +273,11 @@ SITE_BASE_URL = os.getenv("SITE_BASE_URL", "http://localhost:8000")
 PLAN_LIMITS_OVERRIDES = {}
 # Unassigned customers do NOT silently receive active paid-plan entitlements.
 ALLOW_LEGACY_UNASSIGNED_FALLBACK = os.getenv("ALLOW_LEGACY_UNASSIGNED_FALLBACK", "False").lower() in {"1", "true", "yes"}
+
+# Public onboarding defaults to Admin-reviewed Request Access + single-use activation links
+PUBLIC_REGISTRATION_ENABLED = os.getenv("PUBLIC_REGISTRATION_ENABLED", "False").lower() in {"1", "true", "yes"}
+ACCOUNT_ACTIVATION_TOKEN_HOURS = int(os.getenv("ACCOUNT_ACTIVATION_TOKEN_HOURS", "72"))
+FORMS_URLFIELD_ASSUME_HTTPS = True
 
 # Structured logging with secret redaction
 LOGGING = {

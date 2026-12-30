@@ -1,0 +1,155 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Google Integrations | Admin Portal{% endblock %}
+{% block page_title %}Google Search Console &amp; Business Profile Oversight{% endblock %}
+{% block content %}
+{% include "admin_portal/_subtabs_integrations.html" %}
+
+<div class="alert alert-light border small mb-4">
+  <i class="bi bi-shield-lock text-primary me-1"></i>
+  <strong>Privacy &amp; Isolation:</strong> Admin manages OAuth credentials, global toggles, API approval status, and aggregate sync health only.
+  Admin cannot view customer Search Console queries, pages, clicks/impressions, or customer Google Business Profile metrics.
+</div>
+
+<!-- Readiness KPI Strip -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Search Console Status</div><div class="mt-1 fw-bold {% if gsc_ready %}text-success{% else %}text-warning{% endif %}">{% if gsc_ready %}Ready{% else %}Not Ready{% endif %}</div><div class="small text-secondary">{{ health.gsc_mappings }} active mapping(s)</div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">Business Profile Status</div><div class="mt-1 fw-bold {% if gbp_ready %}text-success{% else %}text-warning{% endif %}">{% if gbp_ready %}Ready{% else %}Pending / Disabled{% endif %}</div><div class="small text-secondary">{{ health.gbp_mappings }} active mapping(s)</div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">30-Day API Calls</div><div class="kpi-value text-primary mt-1">{{ health.api_calls_30d }}</div><div class="small text-secondary">{{ health.sync_success }} OK &middot; {{ health.sync_partial }} partial</div></div></div>
+  <div class="col-md-3"><div class="kpi-card"><div class="small text-secondary">30-Day Errors / 429</div><div class="kpi-value {% if health.sync_failed or health.sync_rate_limited %}text-danger{% else %}text-success{% endif %} mt-1">{{ health.sync_failed|add:health.sync_rate_limited }}</div><div class="small text-secondary">{{ health.sync_rate_limited }} rate-limited</div></div></div>
+</div>
+
+<!-- Configuration Form -->
+<form method="post" class="card mb-4">
+  {% csrf_token %}
+  <div class="card-header bg-white fw-semibold small">Global Google OAuth &amp; API Configuration</div>
+  <div class="card-body small">
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" name="gsc_enabled" id="gscEnabled" {% if cfg.gsc_enabled %}checked{% endif %}>
+          <label class="form-check-label fw-medium" for="gscEnabled">Enable Google Search Console globally</label>
+        </div>
+        {% if gsc_issues %}<div class="text-warning mt-1">{% for i in gsc_issues %}<div>&bull; {{ i }}</div>{% endfor %}</div>{% endif %}
+      </div>
+      <div class="col-md-6">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" name="gbp_enabled" id="gbpEnabled" {% if cfg.gbp_enabled %}checked{% endif %}>
+          <label class="form-check-label fw-medium" for="gbpEnabled">Enable Google Business Profile globally</label>
+        </div>
+        {% if gbp_issues %}<div class="text-warning mt-1">{% for i in gbp_issues %}<div>&bull; {{ i }}</div>{% endfor %}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="form-label fw-medium">OAuth 2.0 Client ID (optional override of env var)</label>
+        <input type="text" name="oauth_client_id" class="form-control form-control-sm" value="{{ cfg.oauth_client_id }}" placeholder="xxxx.apps.googleusercontent.com">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-medium">OAuth 2.0 Client Secret (write-only, encrypted at rest)</label>
+        <input type="password" name="oauth_client_secret" class="form-control form-control-sm" value="" autocomplete="new-password" placeholder="{% if masked_secret %}Configured ({{ masked_secret }}) — leave blank to keep{% else %}Enter secret or use GOOGLE_OAUTH_CLIENT_SECRET env var{% endif %}">
+        {% if cfg.encrypted_oauth_client_secret %}
+        <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="clear_client_secret" id="clearSecret"><label class="form-check-label text-secondary" for="clearSecret">Clear stored DB secret</label></div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-4">
+        <label class="form-label fw-medium">Google Cloud Project ID</label>
+        <input type="text" name="gbp_cloud_project_id" class="form-control form-control-sm" value="{{ cfg.gbp_cloud_project_id }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-medium">Business Profile API Approval Status</label>
+        <select name="gbp_approval_status" class="form-select form-select-sm">
+          {% for val, lbl in approval_choices %}
+          <option value="{{ val }}" {% if cfg.gbp_approval_status == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-medium">Sync Cooldown (minutes)</label>
+        <input type="number" name="sync_cooldown_minutes" class="form-control form-control-sm" value="{{ cfg.sync_cooldown_minutes }}" min="5" max="1440">
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="form-label fw-medium">Search Console Lookback Days</label>
+        <input type="number" name="gsc_default_lookback_days" class="form-control form-control-sm" value="{{ cfg.gsc_default_lookback_days }}" min="1" max="180">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-medium">Business Profile Lookback Days</label>
+        <input type="number" name="gbp_default_lookback_days" class="form-control form-control-sm" value="{{ cfg.gbp_default_lookback_days }}" min="1" max="180">
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label fw-medium">Google Business Profile Approval Prerequisites</label>
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="gbp_prerequisite_verified_60d" id="pre60" {% if cfg.gbp_prerequisite_verified_60d %}checked{% endif %}><label class="form-check-label" for="pre60">Applicant manages a verified Business Profile active for 60+ days</label></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="gbp_prerequisite_website_listed" id="preWeb" {% if cfg.gbp_prerequisite_website_listed %}checked{% endif %}><label class="form-check-label" for="preWeb">Verified Business Profile lists an appropriate business website</label></div>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label fw-medium">Approval Notes</label>
+      <textarea name="gbp_approval_notes" rows="2" class="form-control form-control-sm">{{ cfg.gbp_approval_notes }}</textarea>
+    </div>
+
+    <div class="bg-light border rounded p-2 mb-3">
+      <div class="fw-semibold mb-1">Authorized Redirect URIs to Register in Google Cloud Console:</div>
+      <div>GSC Callback: <code>{{ gsc_callback_uri }}</code></div>
+      <div>GBP Callback: <code>{{ gbp_callback_uri }}</code></div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-sm">Save Integration Settings</button>
+  </div>
+</form>
+
+<!-- Recent Sync Failures -->
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold small">Recent Sync Failures &amp; Rate Limits</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Time</th><th>Service</th><th>Status</th><th>Error</th></tr></thead>
+          <tbody>
+            {% for f in recent_failures %}
+            <tr>
+              <td class="text-nowrap">{{ f.started_at|date:"d M H:i" }}</td>
+              <td>{{ f.service_type|upper }}</td>
+              <td><span class="badge text-bg-danger">{{ f.get_status_display }}</span></td>
+              <td class="text-secondary">{{ f.error_message|truncatechars:100 }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-secondary py-3">No recent sync failures.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold small">Recent Connection Audit Events</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light"><tr><th>Time</th><th>Service</th><th>Event</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for a in recent_audit %}
+            <tr>
+              <td class="text-nowrap">{{ a.created_at|date:"d M H:i" }}</td>
+              <td>{{ a.service_type|upper }}</td>
+              <td>{{ a.event_type }}</td>
+              <td><span class="badge text-bg-light border">{{ a.status }}</span></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-secondary py-3">No audit events recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

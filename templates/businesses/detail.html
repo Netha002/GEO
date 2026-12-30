@@ -8,16 +8,39 @@
     <span class="small text-secondary ms-2"><i class="bi bi-geo-alt"></i> {{ business.location_label }}</span>
     <span class="small text-secondary ms-2"><i class="bi bi-globe"></i> <code>{{ business.normalized_domain }}</code></span>
   </div>
-  <div class="d-flex gap-2">
-    <a href="{% url 'prompts:list' business.id %}" class="btn btn-primary btn-sm"><i class="bi bi-chat-square-text me-1"></i>Manage Questions</a>
-    <a href="{% url 'businesses:competitors' business.id %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-people me-1"></i>Competitors ({{ competitors|length }})</a>
-    <a href="{% url 'businesses:edit' business.id %}" class="btn btn-outline-secondary btn-sm">Edit Profile</a>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <a href="{% url 'prompts:list' business.id %}" class="btn btn-primary btn-sm text-nowrap"><i class="bi bi-chat-square-text me-1"></i>Manage Questions</a>
+    <a href="{% url 'businesses:competitors' business.id %}" class="btn btn-outline-primary btn-sm text-nowrap"><i class="bi bi-people me-1"></i>Competitors ({{ competitors|length }})</a>
+    <a href="{% url 'businesses:edit' business.id %}" class="btn btn-outline-secondary btn-sm text-nowrap">Edit Profile</a>
     <form method="post" action="{% url 'businesses:delete' business.id %}" data-confirm="Delete {{ business.name }} and all associated monitoring history?">
       {% csrf_token %}
-      <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+      <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">Delete</button>
     </form>
   </div>
 </div>
+
+{% if not setup_complete %}
+<div class="card border-primary mb-4">
+  <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-list-check text-primary me-1"></i>Getting Started Checklist</span>
+    <span class="small text-secondary fw-normal">Follow these steps to see how AI assistants recommend you</span>
+  </div>
+  <div class="card-body py-3">
+    <div class="d-flex flex-wrap gap-3 small align-items-center">
+      <span class="text-success fw-medium"><i class="bi bi-check-circle-fill me-1"></i>Business Created</span>
+      <a href="{% url 'businesses:competitors' business.id %}" class="text-decoration-none {% if setup_steps.has_competitors %}text-success fw-medium{% else %}fw-semibold{% endif %}">
+        {% if setup_steps.has_competitors %}<i class="bi bi-check-circle-fill me-1"></i>{% else %}<i class="bi bi-circle me-1"></i>{% endif %}Add Competitors
+      </a>
+      <a href="{% url 'prompts:list' business.id %}" class="text-decoration-none {% if setup_steps.has_approved_questions %}text-success fw-medium{% else %}fw-semibold{% endif %}">
+        {% if setup_steps.has_approved_questions %}<i class="bi bi-check-circle-fill me-1"></i>{% else %}<i class="bi bi-circle me-1"></i>{% endif %}Approve Questions
+      </a>
+      <a href="{% url 'monitoring:execution' business.id %}" class="text-decoration-none {% if setup_steps.has_monitoring_run %}text-success fw-medium{% else %}fw-semibold{% endif %}">
+        {% if setup_steps.has_monitoring_run %}<i class="bi bi-check-circle-fill me-1"></i>{% else %}<i class="bi bi-circle me-1"></i>{% endif %}Run First Check
+      </a>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 {% if business.description %}
 <div class="card mb-4">
@@ -78,7 +101,7 @@
           {% endfor %}
         </div>
         {% else %}
-        <p class="text-secondary small mb-0">Add abbreviations or alternate names so deterministic brand detection captures every mention.</p>
+        <p class="text-secondary small mb-0">Add abbreviations or alternate names so we accurately recognize your business in AI answers.</p>
         {% endif %}
       </div>
     </div>

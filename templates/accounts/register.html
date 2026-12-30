@@ -1,9 +1,10 @@
 {% extends "auth_base.html" %}
 {% block title %}Register | GEO Intelligence{% endblock %}
 {% block content %}
-<h5 class="fw-semibold mb-3">Create your SaaS workspace</h5>
+<h5 class="fw-semibold mb-3">Create your account</h5>
 <form method="post" novalidate>
   {% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
   {% for field in form %}
   <div class="mb-3">
     <label class="form-label small fw-semibold">{{ field.label }}</label>

@@ -8,8 +8,13 @@ from django.utils import timezone
 
 from apps.accounts.models import CustomerProfile, User
 from apps.businesses.models import Business
-from apps.monitoring.models import ProviderExecution
-from apps.subscriptions.models import CustomerSubscription, SubscriptionPlan
+from apps.monitoring.models import PlatformBudgetConfig, ProviderExecution, ProviderPricing
+from apps.subscriptions.models import (
+    CreditTransaction,
+    CustomerSubscription,
+    ProviderCreditRate,
+    SubscriptionPlan,
+)
 
 
 def _apply_bootstrap(form: forms.BaseForm) -> None:
@@ -17,7 +22,7 @@ def _apply_bootstrap(form: forms.BaseForm) -> None:
         if isinstance(field.widget, forms.CheckboxInput):
             field.widget.attrs.setdefault("class", "form-check-input")
         elif isinstance(field.widget, forms.CheckboxSelectMultiple):
-            field.widget.attrs.setdefault("class", "form-check-input")
+            field.widget.attrs.pop("class", None)
         elif isinstance(field.widget, forms.Select):
             field.widget.attrs.setdefault("class", "form-select")
         else:
@@ -39,16 +44,6 @@ class AdminCustomerCreateForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         _apply_bootstrap(self)
-
-    def clean(self):
-        cleaned = super().clean()
-        status = cleaned.get("status")
-        is_received = bool(cleaned.get("is_received"))
-        if status in (CustomerSubscription.PAY_PENDING, CustomerSubscription.PAY_OVERDUE, CustomerSubscription.PAY_CANCELLED) and is_received:
-            self.add_error("is_received", f"A '{status}' payment cannot be marked as received.")
-        elif status in (CustomerSubscription.PAY_PAID, CustomerSubscription.PAY_PARTIALLY_PAID) and not is_received:
-            self.add_error("is_received", f"A '{status}' payment must be confirmed as received.")
-        return cleaned
 
     def clean_username(self):
         val = self.cleaned_data["username"].strip()
@@ -107,6 +102,15 @@ class SubscriptionPlanForm(forms.ModelForm):
             "allowed_platforms",
             "monitoring_frequency_days",
             "monthly_execution_limit",
+            "monthly_questions_limit",
+            "max_questions_per_run",
+            "monthly_openai_request_limit",
+            "monthly_gemini_request_limit",
+            "monthly_search_limit",
+            "max_retry_attempts",
+            "monthly_ai_budget_usd",
+            "monthly_ai_answer_credits",
+            "monthly_ai_question_gen_limit",
             "historical_data_access",
             "competitor_analytics_enabled",
             "monthly_pdf_reports",
@@ -322,3 +326,198 @@ class AdminProfileSettingsForm(forms.Form):
         if User.objects.filter(email__iexact=val).exclude(pk=self.user.pk).exists():
             raise forms.ValidationError("Another account already uses this email.")
         return val
+
+
+class ProviderPricingForm(forms.ModelForm):
+    """Create a new versioned pricing rule (historical APIUsageLog costs are never recalculated)."""
+
+    class Meta:
+        model = ProviderPricing
+        fields = (
+            "provider",
+            "model",
+            "version_label",
+            "input_price_per_million",
+            "output_price_per_million",
+            "cached_input_price_per_million",
+            "reasoning_price_per_million",
+            "search_price_per_unit",
+            "currency",
+            "effective_from",
+            "effective_to",
+            "is_active",
+            "notes",
+        )
+        widgets = {
+            "effective_from": forms.DateInput(attrs={"type": "date"}),
+            "effective_to": forms.DateInput(attrs={"type": "date"}),
+            "notes": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap(self)
+
+    def clean(self):
+        cleaned = super().clean()
+        eff_from = cleaned.get("effective_from")
+        eff_to = cleaned.get("effective_to")
+        if eff_from and eff_to and eff_to < eff_from:
+            self.add_error("effective_to", "Effective end date cannot be earlier than start date.")
+        for f in (
+            "input_price_per_million",
+            "output_price_per_million",
+            "cached_input_price_per_million",
+            "reasoning_price_per_million",
+            "search_price_per_unit",
+        ):
+            val = cleaned.get(f)
+            if val is not None and val < Decimal("0"):
+                self.add_error(f, "Pricing rates cannot be negative.")
+        return cleaned
+
+
+class PlatformBudgetConfigForm(forms.ModelForm):
+    """Configure platform-wide monthly/daily AI spending budgets, alerts, and emergency switches."""
+
+    class Meta:
+        model = PlatformBudgetConfig
+        fields = (
+            "monthly_openai_budget_usd",
+            "monthly_gemini_budget_usd",
+            "monthly_combined_budget_usd",
+            "daily_spending_threshold_usd",
+            "warning_threshold_pct",
+            "critical_threshold_pct",
+            "hard_limit_enabled",
+            "openai_emergency_disabled",
+            "gemini_emergency_disabled",
+            "usd_to_inr_rate",
+            "billing_timezone",
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap(self)
+
+    def clean(self):
+        cleaned = super().clean()
+        w = cleaned.get("warning_threshold_pct")
+        c = cleaned.get("critical_threshold_pct")
+        if w is not None and c is not None and w >= c:
+            self.add_error("warning_threshold_pct", "Warning percentage must be lower than critical percentage.")
+        if c is not None and c > 100:
+            self.add_error("critical_threshold_pct", "Critical percentage cannot exceed 100.")
+        rate = cleaned.get("usd_to_inr_rate")
+        if rate is not None and rate <= Decimal("0"):
+            self.add_error("usd_to_inr_rate", "USD to INR conversion rate must be greater than zero.")
+        return cleaned
+
+
+class UsageLogAdjustmentForm(forms.Form):
+    """Audited correction form for finalized APIUsageLog entries."""
+
+    token_cost_usd = forms.DecimalField(max_digits=14, decimal_places=8, min_value=Decimal("0"))
+    search_cost_usd = forms.DecimalField(max_digits=14, decimal_places=8, min_value=Decimal("0"))
+    other_cost_usd = forms.DecimalField(max_digits=14, decimal_places=8, min_value=Decimal("0"))
+    adjustment_reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap(self)
+
+
+class ProviderCreditRateForm(forms.ModelForm):
+    """Create a versioned ProviderCreditRate (historical executions retain their frozen rate)."""
+
+    provider = forms.ChoiceField(choices=ProviderExecution.PLATFORM_CHOICES)
+
+    class Meta:
+        model = ProviderCreditRate
+        fields = (
+            "provider",
+            "model",
+            "operation_type",
+            "search_mode",
+            "version_label",
+            "credits_per_unit",
+            "effective_from",
+            "effective_to",
+            "is_active",
+            "notes",
+        )
+        widgets = {
+            "effective_from": forms.DateInput(attrs={"type": "date"}),
+            "effective_to": forms.DateInput(attrs={"type": "date"}),
+            "notes": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap(self)
+
+    def clean(self):
+        cleaned = super().clean()
+        eff_from = cleaned.get("effective_from")
+        eff_to = cleaned.get("effective_to")
+        if eff_from and eff_to and eff_to < eff_from:
+            self.add_error("effective_to", "Effective end date cannot be earlier than start date.")
+        rate = cleaned.get("credits_per_unit")
+        if rate is not None and rate <= Decimal("0"):
+            self.add_error("credits_per_unit", "Credit rate per answer must be greater than zero.")
+        return cleaned
+
+
+class AdminCreditAdjustmentForm(forms.Form):
+    """Manual Admin AI Answer Credit top-up, adjustment, or correction (no payment gateway)."""
+
+    MANUAL_TX_CHOICES = [
+        (CreditTransaction.TX_BONUS_GRANT, "Manual Bonus Grant (Positive Only)"),
+        (CreditTransaction.TX_ADMIN_ADJUSTMENT, "Admin Adjustment (+/-)"),
+        (CreditTransaction.TX_CORRECTION, "Manual Credit Correction (+/-)"),
+    ]
+
+    customer = forms.ModelChoiceField(queryset=User.objects.none())
+    subscription = forms.ModelChoiceField(
+        queryset=CustomerSubscription.objects.none(),
+        help_text="Select the exact Account-Wide or Business-Specific subscription pool to adjust.",
+    )
+    transaction_type = forms.ChoiceField(choices=MANUAL_TX_CHOICES)
+    credit_amount = forms.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Use positive values to grant credits or negative values for downward adjustments/corrections.",
+    )
+    reason = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Required reason or invoice/reference note recorded immutably in the credit ledger & audit log.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["customer"].queryset = User.objects.filter(role=User.ROLE_CUSTOMER).order_by("first_name", "email")
+        self.fields["subscription"].queryset = (
+            CustomerSubscription.objects.select_related("customer", "plan", "business")
+            .exclude(scope=CustomerSubscription.SCOPE_BUSINESS, business__isnull=True)
+            .order_by("-is_current", "-start_date", "-id")
+        )
+        self.fields["subscription"].label_from_instance = (
+            lambda s: f"{s.customer.email} — {s.plan_name_snapshot} [{s.scope_label}] ({s.get_status_display()})"
+        )
+        _apply_bootstrap(self)
+
+    def clean(self):
+        cleaned = super().clean()
+        customer = cleaned.get("customer")
+        sub = cleaned.get("subscription")
+        tx_type = cleaned.get("transaction_type")
+        amt = cleaned.get("credit_amount")
+        if customer and sub and sub.customer_id != customer.id:
+            self.add_error("subscription", "Selected subscription does not belong to the selected customer.")
+        if tx_type == CreditTransaction.TX_BONUS_GRANT and amt is not None and amt <= Decimal("0"):
+            self.add_error("credit_amount", "Bonus grants must be greater than zero.")
+        if amt is not None and amt == Decimal("0"):
+            self.add_error("credit_amount", "Credit adjustment amount cannot be zero.")
+        if not (cleaned.get("reason") or "").strip():
+            self.add_error("reason", "Reason / reference is required.")
+        return cleaned

@@ -1,0 +1,10 @@
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link {% if 'customer' in request.resolver_match.url_name and 'access_request' not in request.resolver_match.url_name %}active fw-semibold{% endif %}" href="{% url 'admin_portal:customers' %}">Customer Directory</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if 'access_request' in request.resolver_match.url_name %}active fw-semibold{% endif %}" href="{% url 'admin_portal:access_requests' %}">
+      Access Requests{% if pending_access_requests_count %} <span class="badge text-bg-warning ms-1">{{ pending_access_requests_count }}</span>{% endif %}
+    </a>
+  </li>
+</ul>

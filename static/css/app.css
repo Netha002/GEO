@@ -142,3 +142,46 @@ body {
 .form-control {
   max-width: 100%;
 }
+
+.form-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+}
+
+.geo-business-selector .geo-business-select {
+  min-width: 220px;
+  width: auto;
+  max-width: 360px;
+}
+
+.geo-switch-content {
+  position: relative;
+}
+
+.geo-switch-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(241, 245, 249, 0.72);
+  border-radius: 0.75rem;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 2.5rem;
+}
+
+.geo-switch-content.is-loading .geo-switch-overlay {
+  display: flex;
+}
+
+.geo-switch-content.is-loading {
+  pointer-events: none;
+}
+
+@media (max-width: 575.98px) {
+  .geo-business-selector .geo-business-select {
+    width: 100%;
+    max-width: 100%;
+  }
+}

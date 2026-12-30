@@ -11,28 +11,44 @@
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 <div class="geo-wrapper">
-  <!-- Desktop Sidebar -->
+  <!-- Desktop Sidebar (Simplified 6-Section Navigation) -->
   <aside class="geo-sidebar p-3">
     <a href="{% url 'dashboard:overview' %}" class="text-decoration-none text-white d-flex align-items-center gap-2 mb-4 px-2">
       <i class="bi bi-radar fs-4 text-primary"></i>
       <div>
         <div class="fw-bold lh-1">GEO Intelligence</div>
-        <small class="text-secondary" style="font-size: 0.72rem;">AI Visibility Monitor</small>
+        <small class="text-secondary" style="font-size: 0.72rem;">AI Visibility &amp; Growth</small>
       </div>
     </a>
 
     {% if tenant_businesses %}
     <div class="mb-3 px-1">
-      <label class="form-label text-secondary small mb-1">Active Business</label>
+      <label class="form-label text-secondary small mb-1 d-flex align-items-center justify-content-between">
+        <span>Active Business</span>
+        <span id="sidebarSwitchSpinner" class="spinner-border spinner-border-sm text-primary d-none" style="width: 0.75rem; height: 0.75rem;" role="status" aria-hidden="true"></span>
+      </label>
+      {% if tenant_businesses|length <= 1 %}
+        <div class="px-2 py-1 rounded bg-dark border border-secondary text-white small text-truncate">
+          <div class="fw-semibold text-truncate">{{ selected_business.name }}</div>
+          {% if selected_business.city %}<div class="text-secondary" style="font-size: 0.7rem;">{{ selected_business.city }}</div>{% endif %}
+        </div>
+        <a href="{% url 'businesses:create' %}" class="d-inline-block small text-secondary text-decoration-none mt-1" style="font-size: 0.74rem;">
+          <i class="bi bi-plus-circle me-1"></i>Add Business
+        </a>
+      {% else %}
       <div class="dropdown">
-        <button class="btn btn-sm btn-outline-light w-100 text-start d-flex justify-content-between align-items-center dropdown-toggle" data-bs-toggle="dropdown">
+        <button id="sidebarBusinessDropdown" class="btn btn-sm btn-outline-light w-100 text-start d-flex justify-content-between align-items-center dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
           <span class="text-truncate">{{ selected_business.name|default:"Select Business" }}</span>
         </button>
         <ul class="dropdown-menu dropdown-menu-dark w-100">
           {% for biz in tenant_businesses %}
           <li>
-            <a class="dropdown-item {% if selected_business and biz.id == selected_business.id %}active{% endif %}" href="{% url 'dashboard:switch_business' biz.id %}">
-              {{ biz.name }}
+            <a class="dropdown-item {% if selected_business and biz.id == selected_business.id %}active{% endif %}"
+               data-sidebar-business-switch="true"
+               data-business-name="{{ biz.name }}"
+               href="{% url 'dashboard:switch_business' biz.id %}?target={{ sidebar_switch_target|default:'overview' }}">
+              <div class="text-truncate">{{ biz.name }}</div>
+              {% if biz.city %}<small class="text-secondary d-block" style="font-size: 0.7rem;">{{ biz.city }}</small>{% endif %}
             </a>
           </li>
           {% endfor %}
@@ -40,47 +56,39 @@
           <li><a class="dropdown-item" href="{% url 'businesses:create' %}"><i class="bi bi-plus-circle me-1"></i>Add Business</a></li>
         </ul>
       </div>
+      {% endif %}
     </div>
     {% endif %}
 
     <nav class="nav flex-column flex-grow-1">
       <a class="nav-link {% if request.resolver_match.url_name == 'overview' %}active{% endif %}" href="{% url 'dashboard:overview' %}">
-        <i class="bi bi-speedometer2"></i> Overview Dashboard
-      </a>
-      <a class="nav-link {% if request.resolver_match.app_name == 'businesses' and 'competitor' not in request.resolver_match.url_name %}active{% endif %}" href="{% url 'businesses:list' %}">
-        <i class="bi bi-building"></i> Businesses
+        <i class="bi bi-speedometer2"></i> Overview
       </a>
       {% if selected_business %}
-      <a class="nav-link {% if 'competitor' in request.resolver_match.url_name and request.resolver_match.app_name == 'businesses' %}active{% endif %}" href="{% url 'businesses:competitors' selected_business.id %}">
-        <i class="bi bi-people"></i> Competitors Setup
+      <a class="nav-link {% if request.resolver_match.url_name == 'visibility' or request.resolver_match.url_name == 'question_detail' or request.resolver_match.app_name == 'prompts' or request.resolver_match.app_name == 'monitoring' or request.resolver_match.url_name == 'competitors' or request.resolver_match.url_name == 'citations' %}active{% endif %}" href="{% url 'dashboard:visibility' selected_business.id %}">
+        <i class="bi bi-stars"></i> AI Visibility
       </a>
-      <a class="nav-link {% if request.resolver_match.app_name == 'prompts' %}active{% endif %}" href="{% url 'prompts:list' selected_business.id %}">
-        <i class="bi bi-chat-square-text"></i> GEO Questions
+      <a class="nav-link {% if request.resolver_match.app_name == 'google_integrations' %}active{% endif %}" href="{% url 'google_integrations:gsc_dashboard' selected_business.id %}">
+        <i class="bi bi-google"></i> Google Insights
       </a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'execution' %}active{% endif %}" href="{% url 'monitoring:execution' selected_business.id %}">
-        <i class="bi bi-play-circle"></i> Run Monitoring
-      </a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'history' or request.resolver_match.url_name == 'run_detail' %}active{% endif %}" href="{% url 'monitoring:history' selected_business.id %}">
-        <i class="bi bi-clock-history"></i> Monitoring History
-      </a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'competitors' and request.resolver_match.app_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard:competitors' selected_business.id %}">
-        <i class="bi bi-bar-chart-line"></i> Competitor Analytics
-      </a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'citations' %}active{% endif %}" href="{% url 'dashboard:citations' selected_business.id %}">
-        <i class="bi bi-link-45deg"></i> Citation Analysis
+      <a class="nav-link {% if request.resolver_match.app_name == 'growth' %}active{% endif %}" href="{% url 'growth:plan' selected_business.id %}">
+        <i class="bi bi-compass"></i> Growth Plan
       </a>
       <a class="nav-link {% if request.resolver_match.app_name == 'reports' %}active{% endif %}" href="{% url 'reports:list' selected_business.id %}">
-        <i class="bi bi-file-earmark-pdf"></i> Monthly PDF Reports
+        <i class="bi bi-file-earmark-pdf"></i> Reports
       </a>
       {% endif %}
+      <a class="nav-link {% if request.resolver_match.app_name == 'businesses' and 'competitor' not in request.resolver_match.url_name %}active{% endif %}" href="{% url 'businesses:list' %}">
+        <i class="bi bi-building"></i> Businesses &amp; Setup
+      </a>
     </nav>
 
     <div class="border-top border-secondary pt-3 mt-3">
-      <a class="nav-link {% if request.resolver_match.url_name == 'subscription' %}active{% endif %}" href="{% url 'accounts:subscription' %}">
-        <i class="bi bi-card-checklist"></i> My Subscription
+      <a class="nav-link {% if request.resolver_match.url_name == 'subscription' or request.resolver_match.url_name == 'ai_credits' %}active{% endif %}" href="{% url 'accounts:subscription' %}">
+        <i class="bi bi-card-checklist"></i> Plan &amp; Credits
       </a>
       <a class="nav-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" href="{% url 'accounts:settings' %}">
-        <i class="bi bi-gear"></i> Account Settings
+        <i class="bi bi-gear"></i> Settings
       </a>
       <form method="post" action="{% url 'accounts:logout' %}" class="mt-1">
         {% csrf_token %}
@@ -98,12 +106,9 @@
         <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileNav">
           <i class="bi bi-list"></i>
         </button>
-        <h5 class="mb-0 fw-semibold">{% block page_title %}GEO Intelligence Dashboard{% endblock %}</h5>
+        <h5 id="geo-page-title" class="mb-0 fw-semibold">{% block page_title %}GEO Intelligence{% endblock %}</h5>
       </div>
       <div class="d-flex align-items-center gap-3">
-        <span class="badge {% if ai_provider_mode == 'live' %}text-bg-success{% else %}text-bg-secondary{% endif %}">
-          Mode: {{ ai_provider_mode|upper }}
-        </span>
         <span class="small text-secondary d-none d-sm-inline">{{ request.user.get_full_name|default:request.user.username }}</span>
       </div>
     </header>
@@ -115,8 +120,8 @@
     </main>
 
     <footer class="px-4 py-2 bg-white border-top small text-secondary d-flex justify-content-between">
-      <span>GEO Intelligence Platform &mdash; Controlled API Visibility Monitoring (OpenAI Responses API &amp; Gemini Search Grounding)</span>
-      <span>Methodology v1.1.0</span>
+      <span>GEO Intelligence Platform</span>
+      <span>{{ enabled_ai_provider_names|default:"Google Gemini" }}</span>
     </footer>
   </div>
 </div>
@@ -128,20 +133,43 @@
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
   </div>
   <div class="offcanvas-body">
-    <div class="list-group list-group-flush">
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'dashboard:overview' %}">Overview Dashboard</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'businesses:list' %}">Businesses</a>
-      {% if selected_business %}
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'businesses:competitors' selected_business.id %}">Competitors Setup</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'prompts:list' selected_business.id %}">GEO Questions</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'monitoring:execution' selected_business.id %}">Run Monitoring</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'monitoring:history' selected_business.id %}">Monitoring History</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'dashboard:competitors' selected_business.id %}">Competitor Analytics</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'dashboard:citations' selected_business.id %}">Citation Analysis</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'reports:list' selected_business.id %}">Monthly PDF Reports</a>
+    {% if tenant_businesses %}
+    <div class="mb-3">
+      <label class="form-label text-secondary small mb-1">Active Business</label>
+      {% if tenant_businesses|length <= 1 %}
+        <div class="px-2 py-1 rounded border border-secondary text-white small text-truncate">{{ selected_business.name }}</div>
+      {% else %}
+      <div class="dropdown">
+        <button class="btn btn-sm btn-outline-light w-100 text-start d-flex justify-content-between align-items-center dropdown-toggle" data-bs-toggle="dropdown">
+          <span class="text-truncate">{{ selected_business.name|default:"Select Business" }}</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-dark w-100">
+          {% for biz in tenant_businesses %}
+          <li>
+            <a class="dropdown-item {% if selected_business and biz.id == selected_business.id %}active{% endif %}"
+               data-sidebar-business-switch="true"
+               data-business-name="{{ biz.name }}"
+               href="{% url 'dashboard:switch_business' biz.id %}?target={{ sidebar_switch_target|default:'overview' }}">
+              {{ biz.name }}{% if biz.city %} ({{ biz.city }}){% endif %}
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
       {% endif %}
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'accounts:subscription' %}">My Subscription</a>
-      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'accounts:settings' %}">Account Settings</a>
+    </div>
+    {% endif %}
+    <div class="list-group list-group-flush">
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'dashboard:overview' %}">Overview</a>
+      {% if selected_business %}
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'dashboard:visibility' selected_business.id %}">AI Visibility</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'google_integrations:gsc_dashboard' selected_business.id %}">Google Insights</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'growth:plan' selected_business.id %}">Growth Plan</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'reports:list' selected_business.id %}">Reports</a>
+      {% endif %}
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'businesses:list' %}">Businesses &amp; Setup</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'accounts:subscription' %}">Plan &amp; Credits</a>
+      <a class="list-group-item list-group-item-action bg-dark text-white" href="{% url 'accounts:settings' %}">Settings</a>
     </div>
     <form method="post" action="{% url 'accounts:logout' %}" class="mt-3 px-2">
       {% csrf_token %}

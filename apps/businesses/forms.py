@@ -3,18 +3,45 @@ from django import forms
 from apps.businesses.models import BrandAlias, Business, BusinessService, Competitor
 
 
+class BusinessCreateForm(forms.ModelForm):
+    """Simplified 5-field industry-neutral Business Creation form (no question/answer limits)."""
+
+    services_text = forms.CharField(
+        required=False,
+        label="Key Services or Products (optional)",
+        help_text="Comma-separated list to help generate better questions.",
+        widget=forms.TextInput(attrs={"placeholder": "e.g. Web Design, Tax Advisory, Dental Implants"}),
+    )
+
+    class Meta:
+        model = Business
+        fields = ("name", "website_url", "category", "city", "country")
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "e.g. Northstar Dental, Acme Cloud, Greenleaf Bakery"}),
+            "website_url": forms.URLInput(attrs={"placeholder": "https://yourbusiness.com"}),
+            "category": forms.TextInput(attrs={"placeholder": "e.g. Dental Clinic, B2B SaaS, Accounting Firm, Law Practice"}),
+            "city": forms.TextInput(attrs={"placeholder": "e.g. Bengaluru, London, Austin"}),
+            "country": forms.TextInput(attrs={"placeholder": "e.g. India, United Kingdom, United States"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "form-control")
+
+
 class BusinessForm(forms.ModelForm):
     services_text = forms.CharField(
         required=False,
         label="Services (comma-separated)",
         help_text="Optional quick entry. You can also manage services individually below.",
-        widget=forms.TextInput(attrs={"placeholder": "e.g. Cardiology, Orthopaedics, Neurology"}),
+        widget=forms.TextInput(attrs={"placeholder": "e.g. Consulting, Product Engineering, Support"}),
     )
     aliases_text = forms.CharField(
         required=False,
         label="Brand Aliases (comma-separated)",
         help_text="Alternative names, abbreviations, or trading names.",
-        widget=forms.TextInput(attrs={"placeholder": "e.g. Deccan Heart Care, DHMH"}),
+        widget=forms.TextInput(attrs={"placeholder": "e.g. Northstar Co., NSC"}),
     )
 
     class Meta:

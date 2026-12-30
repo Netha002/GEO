@@ -17,7 +17,7 @@
   <div class="card-header bg-white fw-semibold">Provider Executions &amp; Errors (Read-Only)</div>
   <div class="table-responsive">
     <table class="table table-sm mb-0 small">
-      <thead class="table-light"><tr><th>ID</th><th>Platform</th><th>Model</th><th>Status</th><th>Attempts</th><th>Search</th><th>Latency</th><th>Error</th></tr></thead>
+      <thead class="table-light"><tr><th>ID</th><th>Platform</th><th>Model</th><th>Status</th><th>Attempts</th><th>Search</th><th>Credits</th><th>Latency</th><th>Error</th></tr></thead>
       <tbody>
         {% for ex in executions %}
         <tr>
@@ -27,6 +27,7 @@
           <td><span class="badge {% if ex.status == 'success' %}text-bg-success{% elif ex.status == 'pending' or ex.status == 'running' %}text-bg-primary{% else %}text-bg-danger{% endif %}">{{ ex.get_status_display }}</span></td>
           <td>{{ ex.attempt_count }}</td>
           <td>{{ ex.search_executed|yesno:"Yes,No" }}</td>
+          <td class="text-nowrap">{% if ex.credit_status != 'none' %}{{ ex.get_credit_status_display }} ({{ ex.credits_consumed|default:ex.credits_reserved }}){% else %}—{% endif %}</td>
           <td>{{ ex.latency_ms }} ms</td>
           <td class="text-danger" style="max-width: 300px;">{{ ex.error_message|default:"—" }}</td>
         </tr>
@@ -36,25 +37,51 @@
   </div>
 </div>
 
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+    <span>AI Answer Credit Summary</span>
+    <a href="{% url 'admin_portal:ai_credits_transactions' %}?business={{ run.business_id }}" class="small">View Credit Ledger &rarr;</a>
+  </div>
+  <div class="card-body small row g-2">
+    <div class="col-md-3"><strong>Credits Reserved:</strong> {{ run.credits_reserved }}</div>
+    <div class="col-md-3"><strong>Credits Consumed:</strong> <span class="text-primary fw-semibold">{{ run.credits_consumed }}</span></div>
+    <div class="col-md-3"><strong>Credits Released:</strong> <span class="text-success">{{ run.credits_released }}</span></div>
+    <div class="col-md-3"><strong>Credit Pool Scope:</strong> {% if run.credit_subscription %}{{ run.credit_subscription.scope_label }}{% else %}—{% endif %}</div>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Run AI Usage &amp; Estimated Cost Breakdown (USD)</div>
+  <div class="card-body small row g-2">
+    <div class="col-md-3"><strong>OpenAI Total:</strong> ${{ run.openai_total_cost_usd|floatformat:6 }}<div class="text-muted">Token: ${{ run.openai_token_cost_usd|floatformat:6 }} &bull; Search: ${{ run.openai_search_cost_usd|floatformat:6 }}</div></div>
+    <div class="col-md-3"><strong>Gemini Total:</strong> ${{ run.gemini_total_cost_usd|floatformat:6 }}<div class="text-muted">Token: ${{ run.gemini_token_cost_usd|floatformat:6 }} &bull; Ground: ${{ run.gemini_search_cost_usd|floatformat:6 }}</div></div>
+    <div class="col-md-3"><strong>Combined Total:</strong> ${{ run.total_cost_usd|floatformat:6 }}<div class="text-muted">{% if run.estimated_max_cost_usd is not None %}Pre-run est: ${{ run.estimated_max_cost_usd|floatformat:4 }}{% endif %}</div></div>
+    <div class="col-md-3"><strong>Tokens / Search / Retries:</strong> {{ run.total_input_tokens }} in / {{ run.total_output_tokens }} out<div class="text-muted">{{ run.total_search_actions }} search &bull; {{ run.total_api_requests }} req &bull; {{ run.failed_api_requests }} failed &bull; {{ run.retry_attempts_count }} retry</div></div>
+  </div>
+</div>
+
 <div class="card">
   <div class="card-header bg-white fw-semibold">API Usage Logs (No Credentials Exposed)</div>
   <div class="table-responsive">
-    <table class="table table-sm mb-0 small">
-      <thead class="table-light"><tr><th>Time</th><th>Platform</th><th>Attempt</th><th>Status</th><th>Tokens</th><th>Search Calls</th><th>Latency</th><th>Error Summary</th></tr></thead>
+    <table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light"><tr><th>Time</th><th>Platform</th><th>Attempt</th><th>Status</th><th>Tokens (In/Out)</th><th>Search</th><th>Est. USD</th><th>Basis / Ver</th><th>Latency</th><th>Error Summary</th><th></th></tr></thead>
       <tbody>
         {% for u in usage_logs %}
         <tr>
           <td>{{ u.logged_at|date:"d M H:i:s" }}</td>
           <td>{{ u.platform|upper }}</td>
           <td>#{{ u.attempt_number }}</td>
-          <td>{{ u.status }}</td>
-          <td>{{ u.total_tokens|default:"—" }}</td>
-          <td>{{ u.search_calls }}</td>
+          <td>{{ u.status }}{% if u.http_status %} <span class="text-muted">({{ u.http_status }})</span>{% endif %}</td>
+          <td>{{ u.input_tokens|default:"—" }} / {{ u.output_tokens|default:"—" }}</td>
+          <td>{% if u.billable_search_actions is not None %}{{ u.billable_search_actions }}{% else %}—{% endif %}</td>
+          <td>{% if u.total_cost_usd is not None %}${{ u.total_cost_usd|floatformat:6 }}{% else %}—{% endif %}</td>
+          <td>{{ u.get_cost_basis_display }}<div class="text-muted" style="font-size:0.7rem;">{{ u.pricing_version|default:"unpriced" }}</div></td>
           <td>{{ u.latency_ms }} ms</td>
-          <td>{{ u.error_summary|default:"—" }}</td>
+          <td style="max-width: 240px;">{{ u.error_summary|default:"—" }}</td>
+          <td class="text-end"><a href="{% url 'admin_portal:ai_usage_adjust_log' u.id %}" class="btn btn-outline-secondary btn-sm">Adjust</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="text-center text-secondary py-3">No usage logs recorded.</td></tr>
+        <tr><td colspan="11" class="text-center text-secondary py-3">No usage logs recorded.</td></tr>
         {% endfor %}
       </tbody>
     </table>

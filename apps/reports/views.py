@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 def report_list(request, business_id: int):
     business = get_tenant_business(request.user, business_id)
     request.session["selected_business_id"] = business.id
-    qs = business.monthly_reports.select_related("generated_by").order_by("-report_year", "-report_month")
+    qs = business.monthly_reports.select_related("generated_by").order_by("-report_year", "-report_month", "-id")
     page_obj = Paginator(qs, 12).get_page(request.GET.get("page"))
     return render(
         request,

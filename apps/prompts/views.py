@@ -7,62 +7,73 @@ from django.views.decorators.http import require_POST
 
 from apps.accounts.permissions import customer_required
 from apps.accounts.plans import PlanLimitError, check_can_add_questions
-from apps.businesses.mixins import get_tenant_business
+from apps.businesses.mixins import (
+    build_business_selector_options,
+    get_tenant_business,
+    resolve_selected_business,
+    resolve_validated_post_business,
+)
 from apps.prompts.forms import ApprovePromptSetForm, GenerateQuestionsForm, GeoPromptForm
 from apps.prompts.models import GeoPrompt, PromptSetVersion
 from apps.prompts.services.question_generator import (
     generate_ai_assisted_questions,
     generate_template_questions,
 )
+from apps.monitoring.services.provider_availability import is_provider_admin_enabled
+from apps.subscriptions.credit_services import (
+    check_can_generate_ai_questions,
+    record_non_monitoring_ai_usage,
+)
+from config.rate_limit import check_rate_limit
 
 
 @customer_required
-def prompt_list(request, business_id: int):
-    business = get_tenant_business(request.user, business_id)
-    request.session["selected_business_id"] = business.id
-
-    q = (request.GET.get("q") or "").strip()
-    cat = (request.GET.get("category") or "").strip()
-    status_filter = (request.GET.get("status") or "").strip()
-
-    qs = business.geo_prompts.all().order_by("display_order", "id")
-    if q:
-        qs = qs.filter(question_text__icontains=q)
-    if cat:
-        qs = qs.filter(category=cat)
-    if status_filter == "active":
-        qs = qs.filter(is_active=True)
-    elif status_filter == "inactive":
-        qs = qs.filter(is_active=False)
-
-    page_obj = Paginator(qs, 20).get_page(request.GET.get("page"))
-    current_version = business.prompt_set_versions.filter(is_current=True).first()
-    versions = business.prompt_set_versions.all()[:10]
-
+def prompt_index(request):
+    business = resolve_selected_business(request)
+    if business:
+        return redirect("prompts:list", business_id=business.id)
     return render(
         request,
         "prompts/list.html",
         {
-            "business": business,
-            "page_obj": page_obj,
-            "query": q,
-            "selected_category": cat,
-            "selected_status": status_filter,
+            "business": None,
+            "business_selector_options": [],
+            "business_services": [],
+            "page_obj": None,
+            "query": "",
+            "selected_category": "",
+            "selected_status": "",
             "categories": GeoPrompt.CATEGORY_CHOICES,
-            "active_count": business.geo_prompts.filter(is_active=True).count(),
-            "current_version": current_version,
-            "versions": versions,
-            "generate_form": GenerateQuestionsForm(),
-            "approve_form": ApprovePromptSetForm(),
-            "create_form": GeoPromptForm(),
+            "active_count": 0,
+            "current_version": None,
+            "versions": [],
+            "generate_form": None,
+            "approve_form": None,
+            "create_form": None,
         },
     )
 
 
 @customer_required
+def prompt_list(request, business_id: int):
+    """Redirect legacy Questions GET route to consolidated AI Visibility Questions tab (404 first)."""
+    from urllib.parse import urlencode
+    from django.urls import reverse
+
+    business = get_tenant_business(request.user, business_id)
+    request.session["selected_business_id"] = business.id
+    params = {"tab": "questions"}
+    for key in ("q", "category", "status", "page"):
+        val = (request.GET.get(key) or "").strip()
+        if val:
+            params[key] = val
+    return redirect(f"{reverse('dashboard:visibility', args=[business.id])}?{urlencode(params)}")
+
+
+@customer_required
 @require_POST
 def prompt_generate(request, business_id: int):
-    business = get_tenant_business(request.user, business_id)
+    business = resolve_validated_post_business(request, business_id)
     form = GenerateQuestionsForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Invalid question generation parameters.")
@@ -73,6 +84,25 @@ def prompt_generate(request, business_id: int):
     services = list(business.services.values_list("name", flat=True))
 
     if mode == GenerateQuestionsForm.MODE_AI:
+        ok_rl, retry_after = check_rate_limit("qgen_ai_user", str(request.user.id), limit=15, window_seconds=3600)
+        if not ok_rl:
+            mins = max(1, (retry_after + 59) // 60)
+            messages.error(request, f"Too many AI-assisted question generation requests. Please retry in about {mins} minute(s), or use Quick Templates.")
+            return redirect("prompts:list", business_id=business.id)
+        try:
+            check_can_generate_ai_questions(business)
+        except PlanLimitError as exc:
+            messages.error(request, str(exc))
+            return redirect("prompts:list", business_id=business.id)
+
+        def _log_qgen_usage(**kw):
+            record_non_monitoring_ai_usage(
+                business=business,
+                operation_type="question_generation",
+                **kw,
+            )
+
+        enabled_qgen_providers = [p for p in ("gemini", "openai") if is_provider_admin_enabled(p)]
         generated = generate_ai_assisted_questions(
             business_category=business.category,
             description=business.description,
@@ -81,8 +111,16 @@ def prompt_generate(request, business_id: int):
             country=business.country,
             services=services,
             target_count=count,
+            business_name=business.name,
+            usage_callback=_log_qgen_usage,
+            allowed_providers=enabled_qgen_providers,
         )
     else:
+        ok_rl, retry_after = check_rate_limit("qgen_tpl_user", str(request.user.id), limit=60, window_seconds=3600)
+        if not ok_rl:
+            mins = max(1, (retry_after + 59) // 60)
+            messages.error(request, f"Too many question generation requests. Please retry in about {mins} minute(s).")
+            return redirect("prompts:list", business_id=business.id)
         generated = generate_template_questions(
             business_category=business.category,
             city=business.city,
@@ -122,30 +160,33 @@ def prompt_generate(request, business_id: int):
     if skipped_limit:
         messages.warning(
             request,
-            f"Added {created_count} question(s); skipped {skipped_limit} because your plan limit was reached.",
+            f"Added {created_count} question(s) for '{business.name}'; skipped {skipped_limit} because your plan limit was reached.",
         )
     else:
-        messages.success(request, f"Generated and added {created_count} new GEO benchmark question(s). Review and approve the benchmark set when ready.")
+        messages.success(
+            request,
+            f"Generated and added {created_count} new GEO benchmark question(s) for '{business.name}'. Review and approve the benchmark set when ready.",
+        )
     return redirect("prompts:list", business_id=business.id)
 
 
 @customer_required
 @require_POST
 def prompt_create(request, business_id: int):
-    business = get_tenant_business(request.user, business_id)
+    business = resolve_validated_post_business(request, business_id)
     try:
         check_can_add_questions(business, add_count=1)
     except PlanLimitError as exc:
         messages.error(request, str(exc))
         return redirect("prompts:list", business_id=business.id)
-    form = GeoPromptForm(request.POST)
+    form = GeoPromptForm(request.POST, business=business)
     if form.is_valid():
         prompt = form.save(commit=False)
         prompt.business = business
         prompt.source = GeoPrompt.SRC_MANUAL
         prompt.display_order = business.geo_prompts.count() + 1
         prompt.save()
-        messages.success(request, "Custom question added.")
+        messages.success(request, f"Custom question added for '{business.name}'.")
     else:
         messages.error(request, "Please provide a valid question.")
     return redirect("prompts:list", business_id=business.id)
@@ -154,22 +195,28 @@ def prompt_create(request, business_id: int):
 @customer_required
 def prompt_edit(request, business_id: int, prompt_id: int):
     business = get_tenant_business(request.user, business_id)
+    request.session["selected_business_id"] = business.id
     prompt = get_object_or_404(GeoPrompt, pk=prompt_id, business=business)
     if request.method == "POST":
-        form = GeoPromptForm(request.POST, instance=prompt)
+        business = resolve_validated_post_business(request, business_id)
+        prompt = get_object_or_404(GeoPrompt, pk=prompt_id, business=business)
+        form = GeoPromptForm(request.POST, instance=prompt, business=business)
         if form.is_valid():
             form.save()
-            messages.success(request, "Question updated. Remember to approve a new benchmark version to apply changes to future runs.")
+            messages.success(
+                request,
+                f"Question updated for '{business.name}'. Remember to approve a new benchmark version to apply changes to future runs.",
+            )
             return redirect("prompts:list", business_id=business.id)
     else:
-        form = GeoPromptForm(instance=prompt)
+        form = GeoPromptForm(instance=prompt, business=business)
     return render(request, "prompts/form.html", {"business": business, "form": form, "prompt": prompt})
 
 
 @customer_required
 @require_POST
 def prompt_toggle(request, business_id: int, prompt_id: int):
-    business = get_tenant_business(request.user, business_id)
+    business = resolve_validated_post_business(request, business_id)
     prompt = get_object_or_404(GeoPrompt, pk=prompt_id, business=business)
     if not prompt.is_active:
         try:
@@ -190,17 +237,17 @@ def prompt_toggle(request, business_id: int, prompt_id: int):
 @customer_required
 @require_POST
 def prompt_delete(request, business_id: int, prompt_id: int):
-    business = get_tenant_business(request.user, business_id)
+    business = resolve_validated_post_business(request, business_id)
     prompt = get_object_or_404(GeoPrompt, pk=prompt_id, business=business)
     prompt.delete()
-    messages.success(request, "Question deleted.")
+    messages.success(request, f"Question deleted from '{business.name}'.")
     return redirect("prompts:list", business_id=business.id)
 
 
 @customer_required
 @require_POST
 def prompt_approve_set(request, business_id: int):
-    business = get_tenant_business(request.user, business_id)
+    business = resolve_validated_post_business(request, business_id)
     form = ApprovePromptSetForm(request.POST)
     if form.is_valid():
         try:
@@ -212,7 +259,7 @@ def prompt_approve_set(request, business_id: int):
             )
             messages.success(
                 request,
-                f"Approved Benchmark Set v{version.version_number} with {version.question_count} active questions.",
+                f"Approved Benchmark Set v{version.version_number} for '{business.name}' with {version.question_count} active questions.",
             )
         except ValueError as exc:
             messages.error(request, str(exc))

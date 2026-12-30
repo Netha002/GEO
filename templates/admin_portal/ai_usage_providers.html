@@ -1,0 +1,62 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Provider &amp; Model Costs | Admin Portal{% endblock %}
+{% block page_title %}Provider &amp; Model Cost Breakdown{% endblock %}
+{% block content %}
+{% include "admin_portal/ai_usage_nav.html" %}
+
+<form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+  <div>
+    <label class="form-label small fw-semibold">From</label>
+    <input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm">
+  </div>
+  <div>
+    <label class="form-label small fw-semibold">To</label>
+    <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm">
+  </div>
+  <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+  <a href="{% url 'admin_portal:ai_usage_export_csv' 'providers' %}?date_from={{ date_from|urlencode }}&date_to={{ date_to|urlencode }}" class="btn btn-outline-success btn-sm ms-auto"><i class="bi bi-download me-1"></i>Export CSV</a>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Provider</th>
+          <th>Model</th>
+          <th>Pricing Version</th>
+          <th class="text-end">Requests</th>
+          <th class="text-end">Failed</th>
+          <th class="text-end">Retries</th>
+          <th class="text-end">Tokens (In/Out)</th>
+          <th class="text-end">Search</th>
+          <th class="text-end">Token Cost</th>
+          <th class="text-end">Search Cost</th>
+          <th class="text-end">Retry Cost</th>
+          <th class="text-end">Total Est. (USD)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="text-uppercase fw-semibold">{{ r.platform }}</td>
+          <td><code>{{ r.model }}</code></td>
+          <td>{{ r.pricing_version }}</td>
+          <td class="text-end">{{ r.requests }}</td>
+          <td class="text-end text-danger">{{ r.failed }}</td>
+          <td class="text-end">{{ r.retries }}</td>
+          <td class="text-end">{{ r.input_tokens }} / {{ r.output_tokens }}</td>
+          <td class="text-end">{{ r.search_actions }}</td>
+          <td class="text-end">${{ r.token_cost_usd|floatformat:6 }}</td>
+          <td class="text-end">${{ r.search_cost_usd|floatformat:6 }}</td>
+          <td class="text-end">${{ r.retry_cost_usd|floatformat:6 }}</td>
+          <td class="text-end fw-semibold">${{ r.total_cost_usd|floatformat:6 }}<div class="text-muted fw-normal" style="font-size:0.72rem;">&#8377;{{ r.total_cost_inr|default:"0.00" }}</div></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="12" class="text-center text-secondary py-4">No provider usage recorded in this period.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

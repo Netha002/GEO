@@ -1,0 +1,46 @@
+{% if business %}
+<div class="card geo-business-context mb-3">
+  <div class="card-body py-2 px-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-secondary">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="fw-semibold text-dark"><i class="bi bi-building me-1 text-primary"></i>{{ business.name }}</span>
+        <span class="badge text-bg-light border text-dark fw-normal">{{ business.category }}</span>
+        {% if business.location_label %}
+          <span><i class="bi bi-geo-alt"></i> {{ business.location_label }}</span>
+        {% endif %}
+        {% if business.normalized_domain %}
+          <span><i class="bi bi-globe"></i> <code>{{ business.normalized_domain }}</code></span>
+        {% endif %}
+        {% if show_services %}
+          <span class="text-muted">|</span>
+          {% if business_services %}
+            <span class="d-inline-flex flex-wrap align-items-center gap-1">
+              <span class="fw-medium text-dark">Services:</span>
+              {% for svc in business_services|slice:":5" %}
+                <span class="badge text-bg-light border fw-normal">{{ svc }}</span>
+              {% endfor %}
+              {% if business_services|length > 5 %}
+                <span class="text-secondary">+{{ business_services|length|add:"-5" }} more</span>
+              {% endif %}
+            </span>
+          {% else %}
+            <a href="{% url 'businesses:detail' business.id %}" class="text-decoration-none small">Add services to improve generated questions</a>
+          {% endif %}
+        {% endif %}
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        {% if show_competitor_link %}
+        <a href="{% url 'businesses:competitors' business.id %}" class="btn btn-outline-secondary btn-sm text-nowrap">
+          <i class="bi bi-people me-1"></i>View Competitors ({{ competitor_count|default:0 }})
+        </a>
+        {% endif %}
+        {% if tenant_businesses|length > 1 %}
+        <span class="text-secondary d-none d-md-inline" style="font-size: 0.78rem;">
+          Switch via <strong>Active Business</strong> in sidebar
+        </span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}

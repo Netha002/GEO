@@ -1,0 +1,17 @@
+<ul class="nav nav-tabs mb-4 small">
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'overview' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_credits' %}">Overview</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'customers' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_credits_customers' %}">Customer Credits</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'transactions' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_credits_transactions' %}">Transaction History</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'rates' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_credits_rates' %}">Provider Credit Rates</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'adjust' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:ai_credits_adjust' %}">Manual Top-Up / Adjust</a>
+  </li>
+</ul>

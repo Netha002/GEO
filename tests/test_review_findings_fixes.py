@@ -31,6 +31,7 @@ from apps.accounts.plans import (
 )
 from apps.businesses.models import Business
 from apps.monitoring.models import (
+    AIProviderSetting,
     MonitoringRun,
     MonitoringSchedule,
     ProviderExecution,
@@ -60,6 +61,20 @@ from apps.subscriptions.services import (
     record_manual_payment,
     update_payment_status,
 )
+
+
+@pytest.fixture(autouse=True)
+def _enable_openai_for_review_tests(request):
+    """Legacy review-finding regression tests exercise both OpenAI and Gemini."""
+    marker = request.node.get_closest_marker("django_db")
+    if not marker:
+        return
+    if marker.kwargs.get("transaction"):
+        request.getfixturevalue("transactional_db")
+    else:
+        request.getfixturevalue("db")
+    AIProviderSetting.objects.update_or_create(provider="openai", defaults={"is_enabled": True})
+    AIProviderSetting.objects.update_or_create(provider="gemini", defaults={"is_enabled": True})
 
 
 def _make_plan(code, name, **overrides):

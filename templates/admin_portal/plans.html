@@ -2,6 +2,7 @@
 {% block title %}Subscription Plans | Admin Portal{% endblock %}
 {% block page_title %}Subscription Plan Management{% endblock %}
 {% block content %}
+{% include "admin_portal/_subtabs_billing.html" %}
 <div class="d-flex justify-content-end mb-3">
   <a href="{% url 'admin_portal:plan_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Create Plan</a>
 </div>
@@ -17,6 +18,7 @@
           <th>Max Questions</th>
           <th>Frequency</th>
           <th>Exec Limit/mo</th>
+          <th>Credits/mo</th>
           <th>Platforms</th>
           <th>Active Subs</th>
           <th>Status</th>
@@ -32,6 +34,7 @@
           <td>{{ p.max_questions_per_business }}</td>
           <td>{{ p.frequency_label }}</td>
           <td>{{ p.monthly_execution_limit }}</td>
+          <td class="fw-semibold">{{ p.monthly_ai_answer_credits }}</td>
           <td>{{ p.allowed_platforms|join:", "|upper }}</td>
           <td>{{ p.active_subscriptions }} <span class="text-muted">({{ p.total_subscriptions }} total)</span></td>
           <td><span class="badge {% if p.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ p.is_active|yesno:"Active,Inactive" }}</span></td>
@@ -50,7 +53,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="10" class="text-center text-secondary py-4">No subscription plans configured yet.</td></tr>
+        <tr><td colspan="11" class="text-center text-secondary py-4">No subscription plans configured yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -1,0 +1,18 @@
+<!-- Simplified 3-Tab Growth Plan Navigation -->
+<ul class="nav nav-tabs mb-4 small">
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'plan' or active_tab == 'overview' or active_tab == 'targets' or active_tab == 'roadmap' or active_tab == 'tasks' %}active fw-semibold{% endif %}" href="{% url 'growth:plan' business.id %}">
+      <i class="bi bi-check2-square me-1"></i>Action Plan
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'assistant' %}active fw-semibold{% endif %}" href="{% url 'growth:assistant' business.id %}">
+      <i class="bi bi-chat-dots me-1"></i>AI Assistant
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'progress' %}active fw-semibold{% endif %}" href="{% url 'growth:progress' business.id %}">
+      <i class="bi bi-graph-up-arrow me-1"></i>Progress
+    </a>
+  </li>
+</ul>

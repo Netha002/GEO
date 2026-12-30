@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.businesses.models import BrandAlias, Business, BusinessService, Competitor
 from apps.prompts.models import GeoPrompt, PromptSetVersion
-from apps.subscriptions.models import CustomerSubscription, SubscriptionPlan
+from apps.subscriptions.models import CustomerSubscription, ProviderCreditRate, SubscriptionPlan
 from apps.subscriptions.services import assign_subscription
 
 User = get_user_model()
@@ -35,6 +35,27 @@ def customer_b(db):
 
 @pytest.fixture
 def business_a(customer_a):
+    from datetime import date
+
+    for prov, model, ver, cr in (
+        ("openai", "gpt-4o-mini-mock", "v1-sample-mock", Decimal("2.00")),
+        ("gemini", "gemini-2.5-flash-mock", "v1-sample-mock", Decimal("1.00")),
+        ("openai", "gpt-4o-mini", "v1-sample", Decimal("2.00")),
+        ("gemini", "gemini-2.5-flash", "v1-sample", Decimal("1.00")),
+    ):
+        ProviderCreditRate.objects.get_or_create(
+            provider=prov,
+            model=model,
+            operation_type=ProviderCreditRate.OP_ANSWER,
+            search_mode=ProviderCreditRate.SEARCH_ENABLED,
+            version_label=ver,
+            defaults={
+                "credits_per_unit": cr,
+                "effective_from": date(2026, 1, 1),
+                "is_active": True,
+                "is_placeholder": True,
+            },
+        )
     growth_plan, _ = SubscriptionPlan.objects.get_or_create(
         code="growth",
         defaults={
@@ -46,6 +67,7 @@ def business_a(customer_a):
             "allowed_platforms": ["openai", "gemini"],
             "monitoring_frequency_days": 3,
             "monthly_execution_limit": 1000,
+            "monthly_ai_answer_credits": 1000,
             "historical_data_access": True,
             "competitor_analytics_enabled": True,
             "monthly_pdf_reports": True,

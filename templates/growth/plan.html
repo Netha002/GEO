@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Growth Plan | {{ business.name }}{% endblock %}
+{% block page_title %}Growth Plan &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+{% include "growth/_growth_nav.html" %}
+
+<!-- 1. Compact Collapsible Goals Strip -->
+<details class="card mb-4" id="goals" {% if targets_open %}open{% endif %}>
+  <summary class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2" style="cursor:pointer;">
+    <span class="fw-semibold small"><i class="bi bi-bullseye text-primary me-1"></i>Goals &amp; Targets ({{ targets_list|length }})</span>
+    <span class="small text-secondary">Click to expand/collapse &middot; Measured baselines vs AI-proposed goals</span>
+  </summary>
+  <div class="card-body small">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div class="text-muted">All proposed goals are estimates based on your stored metrics, not guaranteed outcomes.</div>
+      <form method="post" action="{% url 'growth:targets_generate' business.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="business_id" value="{{ business.id }}">
+        <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Refresh Goals</button>
+      </form>
+    </div>
+    <div class="row g-3">
+      {% for t in targets_list %}
+      <div class="col-md-6">
+        <div class="border rounded p-3 h-100">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+            <strong class="small">{{ t.title }}</strong>
+            <span class="badge {% if t.status == 'achieved' %}text-bg-success{% elif t.status == 'accepted' or t.status == 'in_progress' %}text-bg-primary{% else %}text-bg-light text-dark border{% endif %}">{{ t.get_status_display }}</span>
+          </div>
+          <div class="text-secondary mb-2" style="font-size:0.78rem;">
+            Source: {{ t.get_data_source_display }} &middot; Baseline (measured): <strong>{{ t.baseline_label|default:"—" }}</strong>
+            &rarr; Goal (AI-proposed): <strong>{{ t.target_label|default:"—" }}</strong>
+          </div>
+          <div class="d-flex flex-wrap gap-1">
+            {% if t.status == 'suggested' %}
+            <form method="post" action="{% url 'growth:target_action' business.id t.id %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="business_id" value="{{ business.id }}">
+              <input type="hidden" name="action" value="accept">
+              <button type="submit" class="btn btn-success btn-sm py-0 px-2">Accept</button>
+            </form>
+            <form method="post" action="{% url 'growth:target_action' business.id t.id %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="business_id" value="{{ business.id }}">
+              <input type="hidden" name="action" value="reject">
+              <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2">Reject</button>
+            </form>
+            {% endif %}
+            <a href="{% url 'growth:target_edit' business.id t.id %}" class="btn btn-outline-secondary btn-sm py-0 px-2">Edit</a>
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="col-12 text-secondary">No targets generated yet. Click <strong>Refresh Goals</strong> to propose goals from your stored metrics.</div>
+      {% endfor %}
+    </div>
+  </div>
+</details>
+
+<!-- 2. Separated Suggested Recommendations Queue -->
+<div class="card mb-4" id="suggested">
+  <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <span class="fw-semibold small"><i class="bi bi-lightbulb text-warning me-1"></i>Suggested Recommendations ({{ suggested_tasks|length }})</span>
+      <span class="text-secondary small ms-2">Review suggestions and accept the ones you want to work on.</span>
+    </div>
+    <div class="d-flex gap-2">
+      <form method="post" action="{% url 'growth:roadmap_generate' business.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="business_id" value="{{ business.id }}">
+        <input type="hidden" name="horizon_days" value="30">
+        <button type="submit" class="btn btn-primary btn-sm">Generate 30-Day Plan</button>
+      </form>
+      <form method="post" action="{% url 'growth:roadmap_generate' business.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="business_id" value="{{ business.id }}">
+        <input type="hidden" name="horizon_days" value="90">
+        <button type="submit" class="btn btn-outline-primary btn-sm">90-Day Plan</button>
+      </form>
+    </div>
+  </div>
+  <div class="list-group list-group-flush small">
+    {% for t in suggested_tasks %}
+    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div style="max-width: 680px;">
+        <div class="fw-semibold">
+          {{ t.title }}
+          <span class="badge {% if t.priority == 'high' %}text-bg-danger{% elif t.priority == 'medium' %}text-bg-warning text-dark{% else %}text-bg-light text-dark border{% endif %} ms-1">{{ t.get_priority_display }}</span>
+        </div>
+        <div class="text-secondary" style="font-size:0.78rem;">
+          {{ t.get_category_display }} &middot; Source: {{ t.get_data_source_display }} &middot; {{ t.get_horizon_phase_display }}
+        </div>
+      </div>
+      <div class="d-flex gap-1">
+        <form method="post" action="{% url 'growth:task_update_status' business.id t.id %}">
+          {% csrf_token %}
+          <input type="hidden" name="business_id" value="{{ business.id }}">
+          <input type="hidden" name="status" value="accepted">
+          <input type="hidden" name="next" value="plan">
+          <button type="submit" class="btn btn-success btn-sm py-1 px-2">Accept to To Do</button>
+        </form>
+        <form method="post" action="{% url 'growth:task_update_status' business.id t.id %}">
+          {% csrf_token %}
+          <input type="hidden" name="business_id" value="{{ business.id }}">
+          <input type="hidden" name="status" value="dismissed">
+          <input type="hidden" name="next" value="plan">
+          <button type="submit" class="btn btn-outline-secondary btn-sm py-1 px-2">Dismiss</button>
+        </form>
+        <a href="{% url 'growth:task_detail' business.id t.id %}" class="btn btn-outline-primary btn-sm py-1 px-2">Details</a>
+      </div>
+    </div>
+    {% empty %}
+    <div class="list-group-item text-secondary py-3">
+      No pending suggestions. Click <strong>Generate 30-Day Plan</strong> above to create evidence-backed recommendations from your latest data.
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- 3. Active & Tracked Tasks (Exactly 4 Customer-Facing Statuses) -->
+<div class="card" id="tasks">
+  <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span class="fw-semibold small"><i class="bi bi-list-check text-success me-1"></i>Your Tasks</span>
+    <div class="btn-group btn-group-sm">
+      <a href="{% url 'growth:plan' business.id %}#tasks" class="btn {% if not status_filter %}btn-primary{% else %}btn-outline-secondary{% endif %}">All ({{ count_all_tracked }})</a>
+      <a href="?status=todo#tasks" class="btn {% if status_filter == 'todo' %}btn-primary{% else %}btn-outline-secondary{% endif %}">To Do ({{ count_todo }})</a>
+      <a href="?status=in_progress#tasks" class="btn {% if status_filter == 'in_progress' %}btn-primary{% else %}btn-outline-secondary{% endif %}">In Progress ({{ count_in_progress }})</a>
+      <a href="?status=completed#tasks" class="btn {% if status_filter == 'completed' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Completed ({{ count_completed }})</a>
+      <a href="?status=dismissed#tasks" class="btn {% if status_filter == 'dismissed' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Dismissed ({{ count_dismissed }})</a>
+    </div>
+  </div>
+  <div class="list-group list-group-flush small">
+    {% for t in active_tasks %}
+    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div style="max-width: 680px;">
+        <div class="fw-semibold">
+          {{ t.title }}
+          <span class="badge {% if t.ui_status_key == 'completed' %}text-bg-success{% elif t.ui_status_key == 'in_progress' %}text-bg-primary{% elif t.ui_status_key == 'dismissed' %}text-bg-secondary{% else %}text-bg-info text-dark{% endif %} ms-1">{{ t.ui_status_label }}</span>
+        </div>
+        <div class="text-secondary" style="font-size:0.78rem;">
+          {{ t.get_category_display }} &middot; Source: {{ t.get_data_source_display }}
+          {% if t.completed_at %}&middot; Completed {{ t.completed_at|date:"d M Y" }}{% endif %}
+        </div>
+      </div>
+      <a href="{% url 'growth:task_detail' business.id t.id %}" class="btn btn-outline-primary btn-sm">Open Task &amp; Drafts</a>
+    </div>
+    {% empty %}
+    <div class="list-group-item text-secondary py-4 text-center">
+      No tasks in this view yet. Accept suggestions above to move them into <strong>To Do</strong>.
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="small text-muted mt-3" style="font-size:0.75rem;">
+  {{ disclaimer }}
+</div>
+{% endblock %}

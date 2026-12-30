@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load geo_extras %}
+{% block title %}Progress Tracking | {{ business.name }}{% endblock %}
+{% block page_title %}Before-and-After Progress Tracking &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+{% include "growth/_growth_nav.html" %}
+
+<div class="alert alert-light border small mb-4">
+  <i class="bi bi-info-circle text-primary me-1"></i>{{ disclaimer }}
+</div>
+
+{% for item in evaluations %}
+<div class="card mb-4">
+  <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <strong>{{ item.task.title }}</strong>
+      <span class="small text-secondary ms-2">Completed: {{ item.task.completed_at|date:"d M Y H:i" }}</span>
+      {% if item.task.baseline_snapshot.baseline_timing == 'before_work' %}
+        <span class="badge text-bg-info text-dark ms-1">Pre-work baseline</span>
+      {% elif item.task.baseline_snapshot.baseline_timing == 'at_completion' %}
+        <span class="badge text-bg-warning text-dark ms-1">Baseline captured at completion</span>
+      {% else %}
+        <span class="badge text-bg-light text-secondary border ms-1">No pre-work baseline recorded</span>
+      {% endif %}
+    </div>
+    <span class="badge {% if item.has_subsequent_data %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ item.status_summary }}</span>
+  </div>
+  <div class="card-body small">
+    {% if item.task.change_summary %}<div class="mb-3"><strong>What Changed:</strong> {{ item.task.change_summary }}</div>{% endif %}
+    <div class="row g-3">
+      <div class="col-md-6 col-xl-3">
+        <div class="border rounded p-2 h-100">
+          <div class="fw-semibold text-primary mb-1">Gemini AI Monitoring</div>
+          {% if item.gemini.available %}
+            <div>Mention: {% if item.gemini.before %}{{ item.gemini.before.mention_rate|fmt_pct }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gemini.after.mention_rate|fmt_pct }}</strong></div>
+            <div>Recommend: {% if item.gemini.before %}{{ item.gemini.before.recommendation_rate|fmt_pct }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gemini.after.recommendation_rate|fmt_pct }}</strong></div>
+            <div>Citation: {% if item.gemini.before %}{{ item.gemini.before.citation_rate|fmt_pct }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gemini.after.citation_rate|fmt_pct }}</strong></div>
+          {% else %}
+            <div class="text-secondary">Awaiting monitoring run after completion.</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-md-6 col-xl-3">
+        <div class="border rounded p-2 h-100">
+          <div class="fw-semibold text-success mb-1">Search Console (Organic)</div>
+          {% if item.gsc_organic.available %}
+            <div>Clicks: {% if item.gsc_organic.before %}{{ item.gsc_organic.before.clicks }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gsc_organic.after.clicks }}</strong></div>
+            <div>Impressions: {% if item.gsc_organic.before %}{{ item.gsc_organic.before.impressions }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gsc_organic.after.impressions }}</strong></div>
+          {% else %}
+            <div class="text-secondary">Awaiting organic data after completion.</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-md-6 col-xl-3">
+        <div class="border rounded p-2 h-100">
+          <div class="fw-semibold text-info mb-1">Google AI Overviews / Mode</div>
+          {% if item.gsc_genai.available %}
+            <div>Clicks: {% if item.gsc_genai.before %}{{ item.gsc_genai.before.clicks }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gsc_genai.after.clicks }}</strong></div>
+            <div>Impressions: {% if item.gsc_genai.before %}{{ item.gsc_genai.before.impressions }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gsc_genai.after.impressions }}</strong></div>
+          {% else %}
+            <div class="text-secondary">Awaiting AI Search data after completion.</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-md-6 col-xl-3">
+        <div class="border rounded p-2 h-100">
+          <div class="fw-semibold text-warning mb-1">Business Profile (GBP)</div>
+          {% if item.gbp.available %}
+            <div>Impressions: {% if item.gbp.before and item.gbp.before.total_impressions is not None %}{{ item.gbp.before.total_impressions }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gbp.after.total_impressions|default:"No data" }}</strong></div>
+            <div>Web Clicks: {% if item.gbp.before and item.gbp.before.website_clicks is not None %}{{ item.gbp.before.website_clicks }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gbp.after.website_clicks|default:"No data" }}</strong></div>
+            <div>Calls: {% if item.gbp.before and item.gbp.before.call_clicks is not None %}{{ item.gbp.before.call_clicks }}{% else %}No baseline{% endif %} &rarr; <strong>{{ item.gbp.after.call_clicks|default:"No data" }}</strong></div>
+          {% else %}
+            <div class="text-secondary">Awaiting GBP data after completion.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% empty %}
+<div class="card text-center py-5"><div class="card-body small text-secondary">No completed tasks yet. Complete a task in <strong>Action Plan</strong> to start tracking before-and-after performance.</div></div>
+{% endfor %}
+{% endblock %}

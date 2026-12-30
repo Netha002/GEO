@@ -1,0 +1,8 @@
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link {% if request.resolver_match.url_name == 'google_integrations' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:google_integrations' %}">Google Integrations</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if 'monitoring' in request.resolver_match.url_name %}active fw-semibold{% endif %}" href="{% url 'admin_portal:monitoring' %}">Monitoring Oversight</a>
+  </li>
+</ul>

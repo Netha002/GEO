@@ -48,6 +48,16 @@
           </div>
           <a href="{% url 'admin_portal:subscription_detail' current_sub.id %}" class="btn btn-outline-primary btn-sm">Manage Subscription</a>
           <a href="{% url 'admin_portal:payment_record' %}?subscription={{ current_sub.id }}" class="btn btn-success btn-sm">Record Payment</a>
+          {% if business_subs %}
+            <div class="mt-3 pt-2 border-top">
+              <div class="fw-semibold mb-1">Active Business-Specific Plan Override{{ business_subs|length|pluralize }} ({{ business_subs|length }})</div>
+              <ul class="mb-0 ps-3">
+                {% for bs in business_subs %}
+                <li><a href="{% url 'admin_portal:subscription_detail' bs.id %}">{{ bs.scope_label }}: {{ bs.plan_name_snapshot }}</a> ({{ bs.get_status_display }} &bull; {{ bs.get_payment_status_display }})</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
         {% else %}
           {% if business_subs %}
             <p class="mb-2">No account-wide subscription assigned; <strong>{{ business_subs|length }}</strong> active business-specific plan{{ business_subs|length|pluralize }} configured:</p>
@@ -68,15 +78,55 @@
 </div>
 
 <div class="card mb-4">
-  <div class="card-header bg-white fw-semibold">Registered Businesses ({{ businesses|length }})</div>
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">AI Answer Credit Pools</span>
+    <div class="d-flex gap-2">
+      <a href="{% url 'admin_portal:ai_credits_adjust' %}?customer={{ customer.id }}" class="btn btn-outline-primary btn-sm">Manual Top-Up / Adjust</a>
+      <a href="{% url 'admin_portal:ai_credits_transactions' %}?customer={{ customer.id }}" class="small align-self-center">Ledger &rarr;</a>
+    </div>
+  </div>
   <div class="table-responsive">
     <table class="table table-sm mb-0 small">
-      <thead class="table-light"><tr><th>Business</th><th>Domain</th><th>City</th><th>Active Questions</th><th>Monitoring Runs</th></tr></thead>
+      <thead class="table-light"><tr><th>Pool Scope</th><th>Plan</th><th>Period</th><th class="text-end">Allowance</th><th class="text-end">Consumed</th><th class="text-end">Reserved</th><th class="text-end">Available</th></tr></thead>
+      <tbody>
+        {% for row in credit_data.pool_rows %}
+        <tr>
+          <td><span class="badge {% if row.balance.scope == 'business' %}text-bg-info{% else %}text-bg-primary{% endif %}">{{ row.balance.scope_label }}</span></td>
+          <td>{{ row.subscription.plan_name_snapshot }}</td>
+          <td>{{ row.balance.period_start|date:"d M Y" }} &ndash; {{ row.balance.period_end|date:"d M Y" }}</td>
+          <td class="text-end">{{ row.balance.total_allowance }}</td>
+          <td class="text-end">{{ row.balance.consumed_credits }}</td>
+          <td class="text-end">{{ row.balance.reserved_credits }}</td>
+          <td class="text-end fw-semibold {% if row.balance.available_credits <= 0 %}text-danger{% else %}text-success{% endif %}">{{ row.balance.available_credits }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary py-3">No active AI Answer Credit pools.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">Registered Businesses &amp; Monthly AI Usage ({{ ai_usage_data.period_key }})</span>
+    <a href="{% url 'admin_portal:ai_usage_customers' %}?q={{ customer.email|urlencode }}" class="small">AI Cost Report &rarr;</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Business</th><th>Domain</th><th>City</th><th>Active Qs</th><th>Runs</th><th class="text-end">OA Reqs</th><th class="text-end">GM Reqs</th><th class="text-end">Tokens</th><th class="text-end">Est. Cost (USD)</th></tr></thead>
       <tbody>
         {% for b in businesses %}
-        <tr><td class="fw-medium">{{ b.name }}</td><td><code>{{ b.normalized_domain }}</code></td><td>{{ b.city }}</td><td>{{ b.active_prompts }}</td><td>{{ b.runs_count }}</td></tr>
+        <tr><td class="fw-medium">{{ b.name }}</td><td><code>{{ b.normalized_domain }}</code></td><td>{{ b.city }}</td><td>{{ b.active_prompts }}</td><td>{{ b.runs_count }}</td>
+          {% for br in ai_usage_data.business_rows %}{% if br.business.id == b.id %}
+          <td class="text-end">{{ br.openai_requests }}</td>
+          <td class="text-end">{{ br.gemini_requests }}</td>
+          <td class="text-end">{{ br.input_tokens|add:br.output_tokens }}</td>
+          <td class="text-end fw-semibold">${{ br.total_cost_usd|floatformat:4 }}</td>
+          {% endif %}{% endfor %}
+        </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-secondary py-3">No businesses registered yet.</td></tr>
+        <tr><td colspan="9" class="text-center text-secondary py-3">No businesses registered yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>

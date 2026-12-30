@@ -2,6 +2,7 @@
 {% block title %}Subscriptions | Admin Portal{% endblock %}
 {% block page_title %}Subscription Management{% endblock %}
 {% block content %}
+{% include "admin_portal/_subtabs_billing.html" %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <form method="get" class="d-flex flex-wrap gap-2">
     <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" style="width: 220px;" placeholder="Customer, plan, reference...">

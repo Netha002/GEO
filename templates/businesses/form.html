@@ -1,67 +1,109 @@
 {% extends "base.html" %}
-{% block title %}{% if is_edit %}Edit{% else %}Register{% endif %} Business | GEO Intelligence{% endblock %}
-{% block page_title %}{% if is_edit %}Edit {{ business.name }}{% else %}Register New Business{% endif %}{% endblock %}
+{% block title %}{% if is_edit %}Edit{% else %}Add{% endif %} Business | GEO Intelligence{% endblock %}
+{% block page_title %}{% if is_edit %}Edit {{ business.name }}{% else %}Add Your Business{% endif %}{% endblock %}
 {% block content %}
-<div class="card" style="max-width: 780px;">
+{% if not is_edit %}
+<div class="d-flex flex-wrap align-items-center gap-2 small text-secondary mb-3" style="max-width: 720px;">
+  <span class="badge text-bg-primary">1. Basic Details</span>
+  <i class="bi bi-chevron-right"></i>
+  <span>2. Add Questions</span>
+  <i class="bi bi-chevron-right"></i>
+  <span>3. Check AI Visibility</span>
+</div>
+{% if not can_create_business %}
+<div class="alert alert-warning small mb-3" style="max-width: 720px;">
+  <i class="bi bi-info-circle me-1"></i>
+  <strong>Action Needed Before Creating a Business:</strong> {{ create_block_reason }}
+  <a href="{% url 'accounts:subscription' %}" class="alert-link ms-1">View Plan &amp; Credits</a>
+</div>
+{% endif %}
+{% endif %}
+
+<div class="card" style="max-width: 720px;">
   <div class="card-body p-4">
     <form method="post">
       {% csrf_token %}
-      <div class="row g-3">
-        <div class="col-md-6">
-          <label class="form-label small fw-semibold">Business Name *</label>
-          {{ form.name }}
-          {% if form.name.errors %}<div class="text-danger small">{{ form.name.errors|join:", " }}</div>{% endif %}
-        </div>
-        <div class="col-md-6">
-          <label class="form-label small fw-semibold">Website URL *</label>
-          {{ form.website_url }}
-          {% if form.website_url.errors %}<div class="text-danger small">{{ form.website_url.errors|join:", " }}</div>{% endif %}
-        </div>
-        <div class="col-md-6">
-          <label class="form-label small fw-semibold">Business Category *</label>
-          {{ form.category }}
-        </div>
-        <div class="col-md-6">
-          <label class="form-label small fw-semibold">Contact Email *</label>
-          {{ form.contact_email }}
-        </div>
-        <div class="col-md-4">
-          <label class="form-label small fw-semibold">Country *</label>
-          {{ form.country }}
-        </div>
-        <div class="col-md-4">
-          <label class="form-label small fw-semibold">State</label>
-          {{ form.state }}
-        </div>
-        <div class="col-md-4">
-          <label class="form-label small fw-semibold">City *</label>
-          {{ form.city }}
-        </div>
-        <div class="col-12">
-          <label class="form-label small fw-semibold">Business Description</label>
-          {{ form.description }}
-        </div>
-        {% if not is_edit %}
-        <div class="col-md-6">
-          <label class="form-label small fw-semibold">{{ form.services_text.label }}</label>
-          {{ form.services_text }}
-          <div class="form-text">{{ form.services_text.help_text }}</div>
-        </div>
-        <div class="col-md-6">
-          <label class="form-label small fw-semibold">{{ form.aliases_text.label }}</label>
-          {{ form.aliases_text }}
-          <div class="form-text">{{ form.aliases_text.help_text }}</div>
-        </div>
-        {% endif %}
-        <div class="col-12">
-          <div class="form-check">
-            {{ form.is_active }}
-            <label class="form-check-label small">Active for weekly scheduled monitoring</label>
+      {% if not is_edit %}
+        <!-- Simplified 5-Field Industry-Neutral Creation Form -->
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Business Name *</label>
+            {{ form.name }}
+            {% if form.name.errors %}<div class="text-danger small">{{ form.name.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Website URL *</label>
+            {{ form.website_url }}
+            {% if form.website_url.errors %}<div class="text-danger small">{{ form.website_url.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Industry / Business Category *</label>
+            {{ form.category }}
+            {% if form.category.errors %}<div class="text-danger small">{{ form.category.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">City *</label>
+            {{ form.city }}
+            {% if form.city.errors %}<div class="text-danger small">{{ form.city.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Country *</label>
+            {{ form.country }}
+            {% if form.country.errors %}<div class="text-danger small">{{ form.country.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">{{ form.services_text.label }}</label>
+            {{ form.services_text }}
+            <div class="form-text">{{ form.services_text.help_text }}</div>
           </div>
         </div>
-      </div>
+        <div class="text-muted small mt-3">You can add detailed description, aliases, state, and contact email later from Business Settings.</div>
+      {% else %}
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Business Name *</label>
+            {{ form.name }}
+            {% if form.name.errors %}<div class="text-danger small">{{ form.name.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Website URL *</label>
+            {{ form.website_url }}
+            {% if form.website_url.errors %}<div class="text-danger small">{{ form.website_url.errors|join:", " }}</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Business Category *</label>
+            {{ form.category }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Contact Email *</label>
+            {{ form.contact_email }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">Country *</label>
+            {{ form.country }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">State</label>
+            {{ form.state }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">City *</label>
+            {{ form.city }}
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Business Description</label>
+            {{ form.description }}
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              {{ form.is_active }}
+              <label class="form-check-label small">Active for automated monitoring</label>
+            </div>
+          </div>
+        </div>
+      {% endif %}
       <div class="mt-4 d-flex gap-2">
-        <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create Business{% endif %}</button>
+        <button type="submit" class="btn btn-primary" {% if not is_edit and not can_create_business %}disabled{% endif %}>{% if is_edit %}Save Changes{% else %}Create Business{% endif %}</button>
         <a href="{% url 'businesses:list' %}" class="btn btn-outline-secondary">Cancel</a>
       </div>
     </form>

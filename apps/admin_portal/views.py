@@ -19,7 +19,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.accounts.models import CustomerProfile, User
+from apps.accounts.models import AccessRequest, CustomerProfile, User
 from apps.accounts.permissions import admin_required
 from apps.accounts.plans import get_monthly_execution_usage
 from apps.admin_portal.forms import (
@@ -34,6 +34,8 @@ from apps.admin_portal.forms import (
 )
 from apps.businesses.models import Business
 from apps.monitoring.models import APIUsageLog, MonitoringRun, MonitoringSchedule, ProviderExecution
+from apps.monitoring.services.cost_tracking import get_customer_usage_dashboard_data
+from apps.subscriptions.credit_services import get_customer_credit_dashboard_data
 from apps.subscriptions.models import (
     AdminAuditLog,
     CustomerSubscription,
@@ -42,6 +44,7 @@ from apps.subscriptions.models import (
     SubscriptionPlan,
 )
 from apps.subscriptions.services import (
+    RECEIVED_PAYMENT_STATUSES,
     SubscriptionError,
     assign_subscription,
     change_subscription_plan,
@@ -91,7 +94,6 @@ def _month_keys(num_months: int = 6) -> list[date]:
 
 @admin_required
 def dashboard(request):
-    sync_expired_subscriptions()
     today = timezone.localdate()
 
     customers_qs = User.objects.filter(role=User.ROLE_CUSTOMER)
@@ -142,8 +144,11 @@ def dashboard(request):
     }
     rev_by_month = {
         row["month"].date() if isinstance(row["month"], datetime) else row["month"]: float(row["total"] or 0)
-        for row in SubscriptionPayment.objects.filter(is_received=True, payment_date__gte=window_start)
-        .exclude(status=CustomerSubscription.PAY_CANCELLED)
+        for row in SubscriptionPayment.objects.filter(
+            is_received=True,
+            status__in=list(RECEIVED_PAYMENT_STATUSES),
+            payment_date__gte=window_start,
+        )
         .annotate(month=TruncMonth("payment_date"))
         .values("month")
         .annotate(total=Sum("amount"))
@@ -233,7 +238,6 @@ def dashboard(request):
 
 @admin_required
 def customer_list(request):
-    sync_expired_subscriptions()
     q = (request.GET.get("q") or "").strip()
     plan_filter = (request.GET.get("plan") or "").strip()
     status_filter = (request.GET.get("status") or "").strip()
@@ -243,7 +247,7 @@ def customer_list(request):
         User.objects.filter(role=User.ROLE_CUSTOMER)
         .select_related("profile")
         .annotate(businesses_count=Count("businesses", distinct=True))
-        .order_by("-date_joined")
+        .order_by("-date_joined", "-id")
     )
     if q:
         qs = qs.filter(
@@ -344,9 +348,8 @@ def customer_create(request):
 
 @admin_required
 def customer_detail(request, user_id: int):
-    sync_expired_subscriptions()
     customer = get_object_or_404(User.objects.select_related("profile"), pk=user_id, role=User.ROLE_CUSTOMER)
-    profile, _ = CustomerProfile.objects.get_or_create(user=customer)
+    profile = getattr(customer, "profile", None) or CustomerProfile(user=customer)
     businesses = list(
         customer.businesses.annotate(
             active_prompts=Count("geo_prompts", filter=Q(geo_prompts__is_active=True), distinct=True),
@@ -400,6 +403,8 @@ def customer_detail(request, user_id: int):
             "monthly_usage": monthly_usage,
             "total_executions": total_executions,
             "recent_runs": recent_runs,
+            "ai_usage_data": get_customer_usage_dashboard_data(customer),
+            "credit_data": get_customer_credit_dashboard_data(customer),
         },
     )
 
@@ -612,7 +617,6 @@ def plan_delete(request, plan_id: int):
 
 @admin_required
 def subscription_list(request):
-    sync_expired_subscriptions()
     q = (request.GET.get("q") or "").strip()
     status_filter = (request.GET.get("status") or "").strip()
     payment_filter = (request.GET.get("payment_status") or "").strip()
@@ -696,7 +700,6 @@ def subscription_assign(request):
 
 @admin_required
 def subscription_detail(request, subscription_id: int):
-    sync_expired_subscriptions()
     sub = get_object_or_404(
         CustomerSubscription.objects.select_related("customer", "plan", "business", "assigned_by"),
         pk=subscription_id,
@@ -887,17 +890,21 @@ def payment_update(request, payment_id: int):
         form = UpdatePaymentStatusForm(request.POST)
         if form.is_valid():
             d = form.cleaned_data
-            update_payment_status(
-                payment=payment,
-                new_status=d["status"],
-                new_is_received=bool(d.get("is_received")),
-                reference_number=d.get("reference_number", ""),
-                remarks=d.get("remarks", ""),
-                actor=request.user,
-                ip_address=get_client_ip(request),
-            )
-            messages.success(request, f"Payment #{payment.id} updated and logged in payment history.")
-            return redirect("admin_portal:payment_update", payment_id=payment.id)
+            try:
+                update_payment_status(
+                    payment=payment,
+                    new_status=d["status"],
+                    new_is_received=bool(d.get("is_received")),
+                    reference_number=d.get("reference_number", ""),
+                    remarks=d.get("remarks", ""),
+                    actor=request.user,
+                    ip_address=get_client_ip(request),
+                )
+                messages.success(request, f"Payment #{payment.id} updated and logged in payment history.")
+                return redirect("admin_portal:payment_update", payment_id=payment.id)
+            except SubscriptionError as exc:
+                form.add_error(None, str(exc))
+                messages.error(request, str(exc))
     else:
         form = UpdatePaymentStatusForm(
             initial={
@@ -1127,7 +1134,6 @@ REPORT_TYPES = [
 
 @admin_required
 def admin_reports(request):
-    sync_expired_subscriptions()
     report_type = (request.GET.get("type") or "revenue").strip()
     valid_types = {k for k, _ in REPORT_TYPES}
     if report_type not in valid_types:
@@ -1190,8 +1196,8 @@ def audit_log_view(request):
 
 @admin_required
 def admin_settings(request):
-    profile, _ = CustomerProfile.objects.get_or_create(user=request.user)
     if request.method == "POST":
+        profile, _ = CustomerProfile.objects.get_or_create(user=request.user)
         form = AdminProfileSettingsForm(request.POST, user=request.user)
         if form.is_valid():
             d = form.cleaned_data
@@ -1206,6 +1212,7 @@ def admin_settings(request):
             messages.success(request, "Admin profile settings saved.")
             return redirect("admin_portal:settings")
     else:
+        profile = getattr(request.user, "profile", None) or CustomerProfile(user=request.user)
         form = AdminProfileSettingsForm(
             user=request.user,
             initial={
@@ -1218,3 +1225,221 @@ def admin_settings(request):
             },
         )
     return render(request, "admin_portal/settings.html", {"form": form})
+
+
+# ---------------------------------------------------------------------------
+# Access Request Review & Single-Use Activation Provisioning
+# ---------------------------------------------------------------------------
+
+
+def _generate_unique_username(email: str) -> str:
+    import re
+    base = re.sub(r"[^a-zA-Z0-9._-]", "", (email.split("@")[0] if "@" in email else email).lower())[:24] or "customer"
+    candidate = base
+    suffix = 1
+    while User.objects.filter(username__iexact=candidate).exists():
+        suffix += 1
+        candidate = f"{base[:20]}{suffix}"
+    return candidate
+
+
+@admin_required
+def access_requests_list(request):
+    status_filter = (request.GET.get("status") or "").strip().lower()
+    qs = AccessRequest.objects.select_related("assigned_plan", "provisioned_user", "reviewed_by").all()
+    if status_filter:
+        qs = qs.filter(status=status_filter)
+    pending_count = AccessRequest.objects.filter(status=AccessRequest.STATUS_PENDING).count()
+    plans = list(SubscriptionPlan.objects.filter(is_active=True).order_by("display_order", "name"))
+    last_activation_link = request.session.pop("admin_last_activation_link", None)
+    resp = render(
+        request,
+        "admin_portal/access_requests.html",
+        {
+            "requests_list": list(qs[:100]),
+            "pending_count": pending_count,
+            "status_filter": status_filter,
+            "status_choices": AccessRequest.STATUS_CHOICES,
+            "plans": plans,
+            "last_activation_link": last_activation_link,
+        },
+    )
+    if last_activation_link:
+        resp["Cache-Control"] = "no-store"
+    return resp
+
+
+@admin_required
+@require_POST
+def access_request_approve(request, req_id: int):
+    from django.db import transaction
+    from apps.accounts.models import AccessRequest, build_activation_url, create_activation_token, send_activation_email
+
+    plan_id = request.POST.get("plan_id")
+    plan = SubscriptionPlan.objects.filter(pk=plan_id, is_active=True).first() if (plan_id and str(plan_id).isdigit()) else None
+    if plan is None:
+        messages.error(request, "Please select an active subscription plan before approving this access request.")
+        return redirect("admin_portal:access_requests")
+
+    billing_cycle = (request.POST.get("billing_cycle") or CustomerSubscription.CYCLE_MONTHLY).strip().lower()
+    if billing_cycle == "yearly":
+        billing_cycle = CustomerSubscription.CYCLE_ANNUAL
+    if billing_cycle not in (CustomerSubscription.CYCLE_MONTHLY, CustomerSubscription.CYCLE_ANNUAL):
+        billing_cycle = CustomerSubscription.CYCLE_MONTHLY
+
+    now = timezone.now()
+    with transaction.atomic():
+        access_req = get_object_or_404(AccessRequest.objects.select_for_update(), pk=req_id)
+
+        # Allow recovering an expired request that already has an inactive provisioned user
+        if (
+            access_req.status == AccessRequest.STATUS_EXPIRED
+            and access_req.provisioned_user_id
+            and not access_req.provisioned_user.is_active
+        ):
+            user = access_req.provisioned_user
+            access_req.assigned_plan = plan
+            access_req.billing_cycle = billing_cycle
+            access_req.status = AccessRequest.STATUS_APPROVED
+            access_req.reviewed_by = request.user
+            access_req.reviewed_at = now
+            access_req.save(update_fields=[
+                "assigned_plan", "billing_cycle", "status", "reviewed_by", "reviewed_at", "updated_at"
+            ])
+            _, raw_token = create_activation_token(user, created_by=request.user, access_request=access_req)
+            log_admin_action(
+                actor=request.user,
+                action="access_request.reapproved_resent",
+                target_type="AccessRequest",
+                target_id=access_req.id,
+                target_label=access_req.email,
+                new_values={"plan": plan.code, "user_id": user.id, "billing_cycle": billing_cycle},
+                ip_address=get_client_ip(request),
+            )
+        elif access_req.status == AccessRequest.STATUS_PENDING:
+            if User.objects.filter(email__iexact=access_req.email).exists():
+                messages.error(request, f"An account with email '{access_req.email}' already exists. Manage it in the Customer Directory.")
+                return redirect("admin_portal:access_requests")
+
+            name_parts = access_req.full_name.strip().split(None, 1)
+            first_name = name_parts[0][:150] if name_parts else access_req.full_name[:150]
+            last_name = name_parts[1][:150] if len(name_parts) > 1 else ""
+
+            user = User(
+                username=_generate_unique_username(access_req.email),
+                email=access_req.email.strip().lower(),
+                first_name=first_name,
+                last_name=last_name,
+                role=User.ROLE_CUSTOMER,
+                is_active=False,
+                is_staff=False,
+                is_superuser=False,
+            )
+            user.set_unusable_password()
+            user.save()
+
+            profile, _ = CustomerProfile.objects.get_or_create(user=user)
+            profile.company_name = access_req.business_name[:200]
+            profile.phone_number = access_req.phone_number[:32]
+            profile.save(update_fields=["company_name", "phone_number", "updated_at"])
+
+            # Subscription validity & AI Answer Credits start strictly upon customer activation!
+            _, raw_token = create_activation_token(
+                user,
+                created_by=request.user,
+                access_request=access_req,
+            )
+            access_req.status = AccessRequest.STATUS_APPROVED
+            access_req.reviewed_by = request.user
+            access_req.reviewed_at = now
+            access_req.provisioned_user = user
+            access_req.assigned_plan = plan
+            access_req.billing_cycle = billing_cycle
+            access_req.save(update_fields=[
+                "status", "reviewed_by", "reviewed_at", "provisioned_user", "assigned_plan", "billing_cycle", "updated_at"
+            ])
+            log_admin_action(
+                actor=request.user,
+                action="access_request.approved",
+                target_type="AccessRequest",
+                target_id=access_req.id,
+                target_label=access_req.email,
+                new_values={"plan": plan.code, "user_id": user.id, "billing_cycle": billing_cycle, "subscription_deferred_to_activation": True},
+                ip_address=get_client_ip(request),
+            )
+        else:
+            messages.warning(request, f"Request for '{access_req.business_name}' is already {access_req.get_status_display()}.")
+            return redirect("admin_portal:access_requests")
+
+    try:
+        activation_url = send_activation_email(request, user, raw_token, plan_name=plan.name)
+        messages.success(
+            request,
+            f"Approved '{access_req.business_name}' ({plan.name}). A single-use activation link was sent to {user.email}; subscription validity begins upon activation.",
+        )
+    except Exception:
+        activation_url = build_activation_url(request, raw_token)
+        messages.warning(
+            request,
+            f"Approved '{access_req.business_name}' ({plan.name}), but email delivery failed. Share the one-time activation link below securely.",
+        )
+    request.session["admin_last_activation_link"] = {"email": user.email, "url": activation_url}
+    return redirect("admin_portal:access_requests")
+
+
+@admin_required
+@require_POST
+def access_request_reject(request, req_id: int):
+    from apps.accounts.models import AccessRequest
+
+    access_req = get_object_or_404(AccessRequest, pk=req_id)
+    reason = (request.POST.get("rejection_reason") or "").strip()[:500]
+    access_req.status = AccessRequest.STATUS_REJECTED
+    access_req.rejection_reason = reason
+    access_req.reviewed_by = request.user
+    access_req.reviewed_at = timezone.now()
+    access_req.save(update_fields=["status", "rejection_reason", "reviewed_by", "reviewed_at", "updated_at"])
+    log_admin_action(
+        actor=request.user,
+        action="access_request.rejected",
+        target_type="AccessRequest",
+        target_id=access_req.id,
+        target_label=access_req.email,
+        new_values={"reason": reason},
+        ip_address=get_client_ip(request),
+    )
+    messages.info(request, f"Rejected access request for '{access_req.business_name}'.")
+    return redirect("admin_portal:access_requests")
+
+
+@admin_required
+@require_POST
+def access_request_resend(request, req_id: int):
+    from apps.accounts.models import AccessRequest, build_activation_url, create_activation_token, send_activation_email
+
+    access_req = get_object_or_404(AccessRequest, pk=req_id)
+    user = access_req.provisioned_user
+    if user is None or user.is_active or access_req.status not in (AccessRequest.STATUS_APPROVED, AccessRequest.STATUS_EXPIRED):
+        messages.warning(request, "Cannot resend activation link: no inactive provisioned user is linked to this request.")
+        return redirect("admin_portal:access_requests")
+
+    _, raw_token = create_activation_token(user, created_by=request.user, access_request=access_req)
+    access_req.status = AccessRequest.STATUS_APPROVED
+    access_req.save(update_fields=["status", "updated_at"])
+    plan_name = access_req.assigned_plan.name if access_req.assigned_plan else ""
+    try:
+        activation_url = send_activation_email(request, user, raw_token, plan_name=plan_name)
+        messages.success(request, f"Sent a fresh single-use activation link to {user.email}.")
+    except Exception:
+        activation_url = build_activation_url(request, raw_token)
+        messages.warning(request, "Email delivery failed; share the one-time activation link below securely.")
+    request.session["admin_last_activation_link"] = {"email": user.email, "url": activation_url}
+    log_admin_action(
+        actor=request.user,
+        action="access_request.activation_resent",
+        target_type="AccessRequest",
+        target_id=access_req.id,
+        target_label=access_req.email,
+        ip_address=get_client_ip(request),
+    )
+    return redirect("admin_portal:access_requests")

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Edit Target | {{ business.name }}{% endblock %}
+{% block page_title %}Edit Target &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+{% include "growth/_growth_nav.html" %}
+<div class="card" style="max-width: 680px;">
+  <div class="card-header bg-white fw-semibold small">{{ target.title }}</div>
+  <div class="card-body">
+    <div class="alert alert-light border small mb-3">
+      <strong>Measured Baseline:</strong> {{ target.baseline_label|default:"N/A" }} (Source: {{ target.get_data_source_display }})
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="business_id" value="{{ business.id }}">
+      {% for field in form %}
+      <div class="mb-3">
+        <label class="form-label small fw-medium">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}<div class="text-danger small">{{ field.errors|join:", " }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+        <a href="{% url 'growth:targets' business.id %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

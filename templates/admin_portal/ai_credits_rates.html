@@ -1,0 +1,100 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Provider Credit Rates | Admin Portal{% endblock %}
+{% block page_title %}Provider AI Answer Credit Rates{% endblock %}
+{% block content %}
+{% include "admin_portal/ai_credits_nav.html" %}
+
+<div class="alert alert-secondary small py-2 mb-3">
+  Credit rates are versioned and effective-dated. New rates apply strictly to <strong>future</strong> executions &mdash; existing runs retain the frozen rate snapshot recorded at initiation. Missing or <strong>placeholder</strong> rates block live customer monitoring (never treated as free).
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+    <span>Configured Live Model Commercial Rate Coverage</span>
+    <span class="badge {% if current_provider_mode == 'live' %}text-bg-success{% else %}text-bg-secondary{% endif %}">AI_PROVIDER_MODE: {{ current_provider_mode|upper }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small align-middle">
+      <thead class="table-light">
+        <tr><th>Provider</th><th>Active Model</th><th>Search Mode</th><th>Rate</th><th>Readiness</th></tr>
+      </thead>
+      <tbody>
+        {% for row in coverage %}
+        <tr>
+          <td>{{ row.provider|upper }}</td>
+          <td><code>{{ row.model }}</code></td>
+          <td>{% if row.search_mode == 'search_enabled' %}Search / Grounding Enabled{% else %}Non-Search{% endif %}</td>
+          <td>{% if row.rate %}{{ row.rate.credits_per_unit }} cr ({{ row.rate.version_label }}){% else %}—{% endif %}</td>
+          <td>
+            {% if row.status == 'commercial' %}
+              <span class="badge text-bg-success">Commercial Active</span>
+            {% elif row.status == 'placeholder' %}
+              <span class="badge text-bg-warning">Placeholder Only &mdash; Blocks Live</span>
+            {% else %}
+              <span class="badge text-bg-danger">Unconfigured &mdash; Blocks All</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Add New Versioned Credit Rate</div>
+  <div class="card-body">
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row g-3 small">
+        {% for field in form %}
+        <div class="{% if field.name == 'notes' %}col-12{% else %}col-md-3{% endif %}">
+          {% if field.field.widget.input_type == 'checkbox' %}
+            <div class="form-check mt-4">{{ field }}<label class="form-check-label">{{ field.label }}</label></div>
+          {% else %}
+            <label class="form-label fw-semibold">{{ field.label }}</label>
+            {{ field }}
+          {% endif %}
+          {% if field.errors %}<div class="text-danger mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="mt-3"><button type="submit" class="btn btn-primary btn-sm">Save Credit Rate Version</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white fw-semibold">Configured Credit Rates (Current &amp; Historical)</div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr><th>Provider</th><th>Model</th><th>Operation</th><th>Search Mode</th><th>Version</th><th class="text-end">Credits / Answer</th><th>Effective</th><th>Status</th><th class="text-end">Action</th></tr>
+      </thead>
+      <tbody>
+        {% for r in rates %}
+        <tr>
+          <td>{{ r.provider|upper }}</td>
+          <td><code>{{ r.model }}</code></td>
+          <td>{{ r.get_operation_type_display }}</td>
+          <td>{{ r.get_search_mode_display }}</td>
+          <td>{{ r.version_label }}{% if r.is_placeholder %} <span class="badge text-bg-warning">Sample</span>{% endif %}</td>
+          <td class="text-end fw-bold">{{ r.credits_per_unit }}</td>
+          <td class="text-nowrap">{{ r.effective_from|date:"d M Y" }} &ndash; {% if r.effective_to %}{{ r.effective_to|date:"d M Y" }}{% else %}Open{% endif %}</td>
+          <td><span class="badge {% if r.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ r.is_active|yesno:"Active,Inactive" }}</span></td>
+          <td class="text-end">
+            <form method="post" action="{% url 'admin_portal:ai_credits_rate_toggle' r.id %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-secondary btn-sm py-0">{% if r.is_active %}Deactivate{% else %}Activate{% endif %}</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-secondary py-4">No credit rates configured.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from config.logging_utils import redact_secrets
 from integrations.base_provider import (
     BaseAIProvider,
     CitationItem,
@@ -53,12 +54,14 @@ class OpenAIProvider(BaseAIProvider):
         timeout_seconds: int = 60,
         max_retries: int = 0,
         require_web_search: bool = True,
+        base_url: str = "",
     ) -> None:
         """Initialize OpenAI provider.
 
         `max_retries` defaults to 0 so retry orchestration stays strictly in a single
         layer (Celery task / monitoring orchestrator) without nested retry multiplication.
         `require_web_search` enforces `tool_choice={"type": "web_search"}` on monitoring requests.
+        `base_url` is optional and only overrides the SDK endpoint when explicitly set.
         """
         super().__init__(
             api_key=api_key,
@@ -67,6 +70,7 @@ class OpenAIProvider(BaseAIProvider):
             max_retries=max_retries,
         )
         self.require_web_search = require_web_search
+        self.base_url = (base_url or "").strip()
 
     def _build_web_search_tool(self, location_context: Optional[dict[str, str]] = None) -> dict[str, Any]:
         tool: dict[str, Any] = {"type": "web_search"}
@@ -101,8 +105,16 @@ class OpenAIProvider(BaseAIProvider):
         promoted to `citations`.
         """
         raw_dict = _to_plain_dict(raw_payload) if not isinstance(raw_payload, dict) else raw_payload
+        if not isinstance(raw_dict, dict):
+            raise ProviderError("Malformed OpenAI response: expected a JSON object.")
         model_id = raw_dict.get("model") or fallback_model
-        output_items = raw_dict.get("output") or []
+        output_items_raw = raw_dict.get("output")
+        if output_items_raw is None:
+            output_items: list[Any] = []
+        elif isinstance(output_items_raw, list):
+            output_items = output_items_raw
+        else:
+            raise ProviderError("Malformed OpenAI response: 'output' must be a list.")
 
         text_parts: list[str] = []
         citations: list[CitationItem] = []
@@ -112,10 +124,12 @@ class OpenAIProvider(BaseAIProvider):
         search_calls = 0
 
         for item in output_items:
+            if not isinstance(item, dict):
+                raise ProviderError("Malformed OpenAI response: each output item must be an object.")
             item_type = item.get("type")
             if item_type == "web_search_call":
                 search_calls += 1
-                action = item.get("action") or {}
+                action = item.get("action") if isinstance(item.get("action"), dict) else {}
                 query = action.get("query")
                 if query:
                     search_queries.append(query)
@@ -129,13 +143,22 @@ class OpenAIProvider(BaseAIProvider):
                             consulted_sources_raw.append(src)
 
             elif item_type == "message":
-                for content_block in item.get("content") or []:
+                content_blocks = item.get("content")
+                if content_blocks is None:
+                    content_blocks = []
+                elif not isinstance(content_blocks, list):
+                    raise ProviderError("Malformed OpenAI response: message 'content' must be a list.")
+                for content_block in content_blocks:
+                    if not isinstance(content_block, dict):
+                        continue
                     block_type = content_block.get("type")
                     if block_type in {"output_text", "text"}:
                         block_text = content_block.get("text") or ""
                         if block_text:
                             text_parts.append(block_text)
                         for ann in content_block.get("annotations") or []:
+                            if not isinstance(ann, dict):
+                                continue
                             if ann.get("type") == "url_citation" and ann.get("url"):
                                 url = ann["url"].strip()
                                 start_idx = ann.get("start_index")
@@ -201,12 +224,21 @@ class OpenAIProvider(BaseAIProvider):
                     }
                 )
 
-        usage_raw = raw_dict.get("usage") or {}
+        usage_raw = raw_dict.get("usage") if isinstance(raw_dict.get("usage"), dict) else {}
+        input_details = usage_raw.get("input_tokens_details") if isinstance(usage_raw.get("input_tokens_details"), dict) else {}
+        output_details = usage_raw.get("output_tokens_details") if isinstance(usage_raw.get("output_tokens_details"), dict) else {}
+        unique_queries = list(dict.fromkeys(search_queries))
+        # OpenAI billable web search actions come from actual web_search_call output items (never assumed = 1).
         usage = UsageInfo(
             input_tokens=usage_raw.get("input_tokens"),
             output_tokens=usage_raw.get("output_tokens"),
             total_tokens=usage_raw.get("total_tokens"),
+            cached_input_tokens=input_details.get("cached_tokens"),
+            reasoning_tokens=output_details.get("reasoning_tokens"),
             search_calls=search_calls,
+            search_queries_count=len(unique_queries) if unique_queries else None,
+            billable_search_actions=search_calls,
+            http_status=200,
             raw_usage=usage_raw,
         )
 
@@ -257,16 +289,26 @@ class OpenAIProvider(BaseAIProvider):
             raise ProviderAuthError("OPENAI_API_KEY is not configured.")
 
         try:
-            from openai import APITimeoutError, OpenAI, RateLimitError, APIError
+            import openai as openai_mod
+
+            OpenAI = openai_mod.OpenAI
+            APITimeoutError = openai_mod.APITimeoutError
+            RateLimitError = openai_mod.RateLimitError
+            APIError = openai_mod.APIError
+            AuthenticationError = getattr(openai_mod, "AuthenticationError", ())
+            PermissionDeniedError = getattr(openai_mod, "PermissionDeniedError", ())
         except ImportError as exc:
             raise ProviderError("The 'openai' Python package is not installed.") from exc
 
         # Disable hidden SDK retries so retry policy stays strictly single-layer.
-        client = OpenAI(
-            api_key=self.api_key,
-            timeout=self.timeout_seconds,
-            max_retries=0,
-        )
+        client_kwargs: dict[str, Any] = {
+            "api_key": self.api_key,
+            "timeout": self.timeout_seconds,
+            "max_retries": 0,
+        }
+        if self.base_url:
+            client_kwargs["base_url"] = self.base_url
+        client = OpenAI(**client_kwargs)
         tool = self._build_web_search_tool(location_context)
         request_kwargs: dict[str, Any] = {
             "model": self.model,
@@ -292,6 +334,8 @@ class OpenAIProvider(BaseAIProvider):
                     latency_ms=latency_ms,
                     tool_choice_used=tool_choice_label,
                 )
+                if not result.answer.strip():
+                    raise ProviderError("OpenAI returned an empty answer.")
                 if not result.search_executed:
                     logger.warning(
                         "OpenAI response completed without executing web_search (model=%s, tool_choice=%s).",
@@ -299,27 +343,77 @@ class OpenAIProvider(BaseAIProvider):
                         tool_choice_label,
                     )
                 return result
+            except (AuthenticationError, PermissionDeniedError) as exc:
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                status_code = getattr(exc, "status_code", None)
+                safe_msg = redact_secrets(str(exc))
+                logger.error("OpenAI authentication/permission error: %s", safe_msg)
+                raise ProviderAuthError(
+                    safe_msg,
+                    http_status=int(status_code) if isinstance(status_code, int) else None,
+                    error_category="auth_error",
+                    latency_ms=elapsed_ms,
+                ) from exc
             except RateLimitError as exc:
+                elapsed_ms = int((time.monotonic() - started) * 1000)
                 last_exc = exc
-                logger.warning("OpenAI rate limit on attempt %s: %s", attempt + 1, exc)
+                safe_msg = redact_secrets(str(exc))
+                logger.warning("OpenAI rate limit on attempt %s: %s", attempt + 1, safe_msg)
                 if attempt < self.max_retries:
                     time.sleep(min(2 ** attempt, 8))
                     continue
-                raise ProviderRateLimitError(str(exc)) from exc
+                raise ProviderRateLimitError(
+                    safe_msg,
+                    http_status=429,
+                    error_category="rate_limit",
+                    latency_ms=elapsed_ms,
+                ) from exc
             except APITimeoutError as exc:
+                elapsed_ms = int((time.monotonic() - started) * 1000)
                 last_exc = exc
-                logger.warning("OpenAI timeout on attempt %s: %s", attempt + 1, exc)
+                safe_msg = redact_secrets(str(exc))
+                logger.warning("OpenAI timeout on attempt %s: %s", attempt + 1, safe_msg)
                 if attempt < self.max_retries:
                     time.sleep(min(2 ** attempt, 8))
                     continue
-                raise ProviderTimeoutError(str(exc)) from exc
+                raise ProviderTimeoutError(
+                    safe_msg,
+                    http_status=504,
+                    error_category="timeout",
+                    latency_ms=elapsed_ms,
+                ) from exc
+            except ProviderError:
+                raise
             except APIError as exc:
+                elapsed_ms = int((time.monotonic() - started) * 1000)
                 last_exc = exc
-                logger.error("OpenAI API error: %s", exc)
-                raise ProviderError(str(exc)) from exc
+                safe_msg = redact_secrets(str(exc))
+                status_code = getattr(exc, "status_code", None)
+                code_int = int(status_code) if isinstance(status_code, int) else None
+                if code_int in {401, 403}:
+                    logger.error("OpenAI auth API error (%s): %s", code_int, safe_msg)
+                    raise ProviderAuthError(
+                        safe_msg,
+                        http_status=code_int,
+                        error_category="auth_error",
+                        latency_ms=elapsed_ms,
+                    ) from exc
+                logger.error("OpenAI API error: %s", safe_msg)
+                raise ProviderError(
+                    safe_msg,
+                    http_status=code_int,
+                    error_category=f"http_{code_int}" if code_int else "api_error",
+                    latency_ms=elapsed_ms,
+                ) from exc
             except Exception as exc:
+                elapsed_ms = int((time.monotonic() - started) * 1000)
                 last_exc = exc
+                safe_msg = redact_secrets(str(exc))
                 logger.exception("Unexpected OpenAI execution error")
-                raise ProviderError(str(exc)) from exc
+                raise ProviderError(
+                    safe_msg,
+                    error_category="unexpected_error",
+                    latency_ms=elapsed_ms,
+                ) from exc
 
         raise ProviderError(str(last_exc or "OpenAI execution failed"))

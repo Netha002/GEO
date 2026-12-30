@@ -1,0 +1,79 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}Provider Pricing Versions | Admin Portal{% endblock %}
+{% block page_title %}AI Provider Pricing Management{% endblock %}
+{% block content %}
+{% include "admin_portal/ai_usage_nav.html" %}
+
+<div class="alert alert-light border small mb-3">
+  Pricing rules are <strong>versioned and immutable</strong> for historical usage: creating a new version applies only to future API calls matching that provider, model, and effective date range. Past <code>APIUsageLog</code> costs are never recalculated.
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Add New Pricing Version</div>
+  <div class="card-body">
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <div class="row g-3">
+        {% for field in form %}
+        <div class="{% if field.name == 'notes' %}col-12{% elif field.field.widget.input_type == 'checkbox' %}col-12{% else %}col-md-4{% endif %}">
+          {% if field.field.widget.input_type == 'checkbox' %}
+            <div class="form-check">{{ field }}<label class="form-check-label small fw-semibold">{{ field.label }}</label></div>
+          {% else %}
+            <label class="form-label small fw-semibold">{{ field.label }}</label>{{ field }}
+          {% endif %}
+          {% if field.help_text %}<div class="form-text small">{{ field.help_text }}</div>{% endif %}
+          {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm mt-3">Save Pricing Version</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white fw-semibold">Configured Pricing Rules ({{ rules|length }})</div>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Provider / Model</th>
+          <th>Version</th>
+          <th class="text-end">In / 1M</th>
+          <th class="text-end">Out / 1M</th>
+          <th class="text-end">Cached / 1M</th>
+          <th class="text-end">Reason / 1M</th>
+          <th class="text-end">Search / Unit</th>
+          <th>Effective</th>
+          <th>Status</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rules %}
+        <tr>
+          <td><span class="text-uppercase fw-semibold">{{ r.provider }}</span> / <code>{{ r.model }}</code>{% if r.is_placeholder %} <span class="badge text-bg-warning">Placeholder</span>{% endif %}</td>
+          <td>{{ r.version_label }}</td>
+          <td class="text-end">${{ r.input_price_per_million }}</td>
+          <td class="text-end">${{ r.output_price_per_million }}</td>
+          <td class="text-end">${{ r.cached_input_price_per_million }}</td>
+          <td class="text-end">${{ r.reasoning_price_per_million }}</td>
+          <td class="text-end">${{ r.search_price_per_unit }}</td>
+          <td class="text-nowrap">{{ r.effective_from|date:"d M Y" }}{% if r.effective_to %} &ndash; {{ r.effective_to|date:"d M Y" }}{% else %} &ndash; open{% endif %}</td>
+          <td>{% if r.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+          <td class="text-end">
+            <form method="post" action="{% url 'admin_portal:ai_usage_pricing_toggle' r.id %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-secondary btn-sm">{% if r.is_active %}Deactivate{% else %}Activate{% endif %}</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10" class="text-center text-secondary py-4">No pricing rules configured yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

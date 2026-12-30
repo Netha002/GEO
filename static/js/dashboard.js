@@ -32,6 +32,48 @@
       });
     }
 
+    // Sidebar Active Business switcher loading state (preserves current page via ?target=)
+    const sidebarSwitchLinks = document.querySelectorAll("[data-sidebar-business-switch='true']");
+    if (sidebarSwitchLinks.length) {
+      const spinner = document.getElementById("sidebarSwitchSpinner");
+      const switchContent = document.getElementById("businessSwitchContent");
+      const overlay = switchContent ? switchContent.querySelector(".geo-switch-overlay") : null;
+
+      const resetSidebarSwitchUi = function () {
+        if (spinner) spinner.classList.add("d-none");
+        if (overlay) overlay.classList.add("d-none");
+        if (switchContent) {
+          switchContent.classList.remove("is-loading");
+          switchContent.removeAttribute("aria-busy");
+        }
+      };
+
+      sidebarSwitchLinks.forEach(function (link) {
+        link.addEventListener("click", function () {
+          if (link.classList.contains("active")) {
+            return;
+          }
+          if (spinner) spinner.classList.remove("d-none");
+          if (switchContent && overlay) {
+            const name = link.dataset.businessName || "";
+            const label = overlay.querySelector("span:last-child");
+            if (label && name) {
+              label.textContent = "Loading " + name + "\u2026";
+            }
+            overlay.classList.remove("d-none");
+            switchContent.classList.add("is-loading");
+            switchContent.setAttribute("aria-busy", "true");
+          }
+        });
+      });
+
+      window.addEventListener("pageshow", function (event) {
+        if (event.persisted) {
+          resetSidebarSwitchUi();
+        }
+      });
+    }
+
     // Overview Historical Trend Chart
     const trendCanvas = document.getElementById("visibilityTrendChart");
     const payloadScript = document.getElementById("dashboardChartPayload");
@@ -80,29 +122,35 @@
       }
     }
 
-    // Platform Trend Chart (OpenAI vs Gemini)
+    // Platform Trend Chart (OpenAI vs Gemini — hide disabled provider series with no historical data)
     const platCanvas = document.getElementById("platformTrendChart");
     if (platCanvas && payloadScript && window.Chart) {
       const data = JSON.parse(payloadScript.textContent || "{}");
       if (data.labels && data.labels.length > 0) {
+        const hasOpenAI = Array.isArray(data.openai_mention) && data.openai_mention.some((v) => v !== null && v !== undefined);
+        const hasGemini = Array.isArray(data.gemini_mention) && data.gemini_mention.some((v) => v !== null && v !== undefined);
+        const datasets = [];
+        if (hasOpenAI) {
+          datasets.push({
+            label: "OpenAI Mention Rate (%)",
+            data: data.openai_mention,
+            borderColor: "#10a37f",
+            tension: 0.25,
+          });
+        }
+        if (hasGemini || !hasOpenAI) {
+          datasets.push({
+            label: "Gemini Mention Rate (%)",
+            data: data.gemini_mention,
+            borderColor: "#2563eb",
+            tension: 0.25,
+          });
+        }
         new Chart(platCanvas, {
           type: "line",
           data: {
             labels: data.labels,
-            datasets: [
-              {
-                label: "OpenAI Mention Rate (%)",
-                data: data.openai_mention,
-                borderColor: "#10a37f",
-                tension: 0.25,
-              },
-              {
-                label: "Gemini Mention Rate (%)",
-                data: data.gemini_mention,
-                borderColor: "#2563eb",
-                tension: 0.25,
-              },
-            ],
+            datasets: datasets,
           },
           options: {
             responsive: true,
@@ -151,20 +199,26 @@
       }
     }
 
-    // Citation Platform Trend Chart
+    // Citation Platform Trend Chart (hide disabled provider series with zero historical citations)
     const citCanvas = document.getElementById("citationTrendChart");
     const citScript = document.getElementById("citationTrendPayload");
     if (citCanvas && citScript && window.Chart) {
       const tData = JSON.parse(citScript.textContent || "{}");
       if (tData.labels && tData.labels.length > 0) {
+        const hasOaCit = Array.isArray(tData.openai_customer) && tData.openai_customer.some((v) => v && v > 0);
+        const hasGmCit = Array.isArray(tData.gemini_customer) && tData.gemini_customer.some((v) => v && v > 0);
+        const citDatasets = [];
+        if (hasOaCit) {
+          citDatasets.push({ label: "OpenAI Customer Citations", data: tData.openai_customer, backgroundColor: "#10a37f", borderRadius: 4 });
+        }
+        if (hasGmCit || !hasOaCit) {
+          citDatasets.push({ label: "Gemini Customer Citations", data: tData.gemini_customer, backgroundColor: "#2563eb", borderRadius: 4 });
+        }
         new Chart(citCanvas, {
           type: "bar",
           data: {
             labels: tData.labels,
-            datasets: [
-              { label: "OpenAI Customer Citations", data: tData.openai_customer, backgroundColor: "#10a37f", borderRadius: 4 },
-              { label: "Gemini Customer Citations", data: tData.gemini_customer, backgroundColor: "#2563eb", borderRadius: 4 },
-            ],
+            datasets: citDatasets,
           },
           options: {
             responsive: true,

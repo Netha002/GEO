@@ -30,12 +30,35 @@ from apps.monitoring.models import (
 )
 from apps.monitoring.services.brand_analyzer import BrandTarget, analyze_answer_brands
 from apps.monitoring.services.citation_analyzer import CompetitorDomain, analyze_citations
+from apps.monitoring.services.cost_tracking import (
+    _emit_alert_now,
+    calculate_usage_cost,
+    check_spending_and_limits_before_execution,
+    estimate_max_run_cost,
+    evaluate_post_execution_alerts,
+    get_budget_config,
+    recalculate_run_cost_summary,
+    resolve_pricing,
+)
 from apps.monitoring.services.visibility_engine import (
     ExecutionRecord,
     METHODOLOGY_VERSION,
     calculate_visibility,
 )
+from apps.monitoring.services.provider_availability import (
+    ProviderDisabledError,
+    check_providers_enabled,
+    get_provider_status,
+    get_selectable_providers,
+    is_provider_admin_enabled,
+)
 from apps.prompts.models import GeoPrompt, PromptSetVersion
+from apps.subscriptions.credit_services import (
+    commit_execution_credits,
+    recover_abandoned_credit_reservations,
+    release_execution_credits,
+    reserve_credits_for_run,
+)
 from integrations.base_provider import (
     ExecutionStatus,
     ProviderError,
@@ -80,21 +103,34 @@ def iso_week_key(dt=None) -> str:
 
 
 def scheduled_occurrence_key(schedule: MonitoringSchedule, occurrence_dt=None) -> str:
-    """Build a deterministic, unique occurrence identifier respecting schedule frequency in UTC.
+    """Build a deterministic, unique occurrence identifier respecting schedule frequency & timezone.
 
-    - Weekly (7 days): `YYYY-Www` (matches legacy weekly keys and prevents duplicate weekly runs).
-    - Daily (1 day): `D-YYYY-MM-DD` (allows consecutive daily runs within the same week).
-    - Every N days (e.g. 3 days): `P{N}D-YYYY-MM-DDTHH` (allows multiple runs per week while blocking
-      duplicate dispatch of the same occurrence).
+    When `schedule.schedule_timezone` is configured, computes the key in that customer's local
+    IANA timezone so e.g. Monday 06:00 Australia/Sydney stays in the local ISO week instead of
+    colliding with Sunday's UTC week. Falls back to UTC for legacy blank-timezone schedules.
     """
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
     raw_dt = occurrence_dt or schedule.next_run_at or timezone.now()
-    utc_dt = raw_dt.astimezone(dt_timezone.utc)
+    if schedule.schedule_timezone:
+        try:
+            tz = ZoneInfo(schedule.schedule_timezone)
+        except (ZoneInfoNotFoundError, KeyError, ValueError):
+            tz = dt_timezone.utc
+        ref_dt = raw_dt.astimezone(tz)
+    else:
+        ref_dt = raw_dt.astimezone(dt_timezone.utc)
     freq = max(1, int(schedule.frequency_days or 7))
     if freq == 7:
-        return iso_week_key(utc_dt)
+        return iso_week_key_for_dt(ref_dt)
     if freq == 1:
-        return f"D-{utc_dt.strftime('%Y-%m-%d')}"
-    return f"P{freq}D-{utc_dt.strftime('%Y-%m-%dT%H')}"
+        return f"D-{ref_dt.strftime('%Y-%m-%d')}"
+    return f"P{freq}D-{ref_dt.strftime('%Y-%m-%dT%H')}"
+
+
+def iso_week_key_for_dt(dt) -> str:
+    iso_year, iso_week, _ = dt.isocalendar()
+    return f"{iso_year}-W{iso_week:02d}"
 
 
 def week_bounds_for_date(d: date) -> tuple[date, date]:
@@ -133,13 +169,27 @@ def create_monitoring_run(
     notes: str = "",
 ) -> MonitoringRun:
     """Create an immutable MonitoringRun and its planned ProviderExecution rows."""
+    requested_platforms = (
+        list(platforms)
+        if platforms is not None
+        else get_selectable_providers(business.owner, business=business)
+    )
     active_platforms = check_allowed_platforms(
         business.owner,
-        platforms or ["openai", "gemini"],
+        requested_platforms,
         business=business,
     )
+    # Enforce Admin enable/disable, API key, model, and SDK readiness immediately.
+    # Defer credit-rate and spending/emergency checks to reserve_credits_for_run() and
+    # check_spending_and_limits_before_execution() right below so CostAlerts & CreditConfigurationError fire cleanly.
+    check_providers_enabled(
+        active_platforms,
+        require_effective=True,
+        check_rates=False,
+        check_budgets=False,
+    )
 
-    # Require an approved prompt set version; fallback to snapshotting active prompts if none approved yet
+    # Auto-snapshot active prompts whenever no approved snapshot exists or active prompts changed
     prompt_version = (
         business.prompt_set_versions.filter(is_approved=True, is_current=True).first()
         or business.prompt_set_versions.filter(is_approved=True).order_by("-version_number").first()
@@ -153,6 +203,18 @@ def create_monitoring_run(
             user=triggered_by,
             label="Auto-approved Initial Benchmark",
         )
+    elif active_prompts:
+        current_sig = [(p.id, p.question_text.strip(), p.category) for p in active_prompts]
+        snap_sig = [
+            (item.get("prompt_id"), (item.get("question_text") or "").strip(), item.get("category"))
+            for item in (prompt_version.prompts_snapshot or [])
+        ]
+        if current_sig != snap_sig:
+            prompt_version = PromptSetVersion.create_approved_snapshot(
+                business=business,
+                user=triggered_by,
+                label="Auto-saved Benchmark Set",
+            )
 
     snapshot_items = prompt_version.prompts_snapshot or []
     prompt_map = {p.id: p for p in business.geo_prompts.all()}
@@ -179,11 +241,23 @@ def create_monitoring_run(
 
     planned = len(snapshot_items) * len(active_platforms)
     run_start = started_at or timezone.now()
-
-    check_monthly_execution_quota(business.owner, planned, business=business, now=run_start)
+    est_info = estimate_max_run_cost(business, active_platforms, len(snapshot_items))
+    pending_alerts: list[dict] = []
 
     try:
         with transaction.atomic():
+            # Serialize concurrent run creation on PlatformBudgetConfig(pk=1) before enforcing limits/budgets
+            check_spending_and_limits_before_execution(
+                business.owner,
+                business,
+                active_platforms,
+                len(snapshot_items),
+                now=run_start,
+                pending_alerts=pending_alerts,
+            )
+            check_monthly_execution_quota(business.owner, planned, business=business, now=run_start)
+
+            effective_mode = (getattr(settings, "AI_PROVIDER_MODE", "mock") or "mock").strip().lower()
             run = MonitoringRun.objects.create(
                 business=business,
                 prompt_set_version=prompt_version,
@@ -191,6 +265,8 @@ def create_monitoring_run(
                 status=MonitoringRun.STATUS_PENDING,
                 period_key=period_key,
                 planned_executions=planned,
+                estimated_max_cost_usd=est_info.get("total_estimated_usd"),
+                is_mock=(effective_mode != "live"),
                 is_demo_data=is_demo_data or business.is_demo_data,
                 triggered_by=triggered_by,
                 started_at=run_start,
@@ -214,11 +290,20 @@ def create_monitoring_run(
                         )
                     )
             ProviderExecution.objects.bulk_create(executions)
+            created_execs = list(run.executions.order_by("id"))
+            reserve_credits_for_run(run, created_execs, actor=triggered_by)
+    except PlanLimitError:
+        # Persist emitted limit/budget/emergency-disable alerts AFTER transaction rollback!
+        for alert_payload in pending_alerts:
+            _emit_alert_now(alert_payload)
+        raise
     except IntegrityError as exc:
         raise DuplicateScheduledRunError(
             f"Duplicate scheduled monitoring run blocked for {business.name} ({period_key})."
         ) from exc
 
+    for alert_payload in pending_alerts:
+        _emit_alert_now(alert_payload)
     return run
 
 
@@ -312,8 +397,66 @@ def execute_single_provider_execution(
     business = run.business
 
     effective_mode = (provider_mode or getattr(settings, "AI_PROVIDER_MODE", "mock")).lower()
+
+    # Recheck Admin-controlled provider availability BEFORE calling any provider SDK/API.
+    # Protects queued async runs, scheduled runs, and retries if Admin disables a provider mid-flight.
+    runtime_status = get_provider_status(execution.platform, effective_mode=effective_mode)
+    if not runtime_status["admin_enabled"] or not runtime_status["effective_available"]:
+        reason_msg = (
+            f"{runtime_status['label']} is disabled by administrator; execution skipped before API call."
+            if not runtime_status["admin_enabled"]
+            else f"{runtime_status['label']} unavailable before execution: "
+                 f"{(runtime_status['blocking_reasons'][0] if runtime_status['blocking_reasons'] else 'prerequisites missing')}"
+        )
+        recorded = _record_execution_failure(
+            execution,
+            ProviderExecution.STATUS_FAILED,
+            reason_msg,
+            runtime_status["active_model"],
+            attempt_number=current_attempt,
+            lock_token=claim_token,
+            error_category="provider_disabled",
+        )
+        if not recorded:
+            execution.refresh_from_db()
+        else:
+            release_execution_credits(execution, reason=reason_msg[:180])
+        return execution
+
     # Explicitly force max_retries=0 so Celery / orchestrator owns the single retry strategy.
     provider = ProviderFactory.get_provider(execution.platform, mode=effective_mode, max_retries=0)
+
+    # Guard against emergency disable switches & platform budget exhaustion right before billable dispatch
+    pending_exec_alerts: list[dict] = []
+    try:
+        with transaction.atomic():
+            check_spending_and_limits_before_execution(
+                business.owner,
+                business,
+                [execution.platform],
+                1,
+                is_single_attempt=True,
+                pending_alerts=pending_exec_alerts,
+            )
+    except PlanLimitError as exc:
+        for alert_payload in pending_exec_alerts:
+            _emit_alert_now(alert_payload)
+        recorded = _record_execution_failure(
+            execution,
+            ProviderExecution.STATUS_FAILED,
+            str(exc),
+            provider.model,
+            attempt_number=current_attempt,
+            lock_token=claim_token,
+            error_category="limit_blocked",
+        )
+        if not recorded:
+            execution.refresh_from_db()
+        else:
+            release_execution_credits(execution, reason=f"Blocked: {str(exc)[:180]}")
+        return execution
+    for alert_payload in pending_exec_alerts:
+        _emit_alert_now(alert_payload)
 
     location_context = {
         "city": business.city,
@@ -347,6 +490,10 @@ def execute_single_provider_execution(
             provider.model,
             attempt_number=current_attempt,
             lock_token=claim_token,
+            http_status=getattr(exc, "http_status", 429),
+            error_category=getattr(exc, "error_category", "rate_limit") or "rate_limit",
+            latency_ms=getattr(exc, "latency_ms", 0) or 0,
+            usage=getattr(exc, "usage", None),
         )
         if not recorded:
             execution.refresh_from_db()
@@ -360,6 +507,10 @@ def execute_single_provider_execution(
             provider.model,
             attempt_number=current_attempt,
             lock_token=claim_token,
+            http_status=getattr(exc, "http_status", 504),
+            error_category=getattr(exc, "error_category", "timeout") or "timeout",
+            latency_ms=getattr(exc, "latency_ms", 0) or 0,
+            usage=getattr(exc, "usage", None),
         )
         if not recorded:
             execution.refresh_from_db()
@@ -373,9 +524,15 @@ def execute_single_provider_execution(
             provider.model,
             attempt_number=current_attempt,
             lock_token=claim_token,
+            http_status=getattr(exc, "http_status", None),
+            error_category=getattr(exc, "error_category", "provider_error") or "provider_error",
+            latency_ms=getattr(exc, "latency_ms", 0) or 0,
+            usage=getattr(exc, "usage", None),
         )
         if not recorded:
             execution.refresh_from_db()
+        else:
+            release_execution_credits(execution, reason=str(exc)[:180])
         return execution
     except Exception as exc:
         logger.exception("Unexpected error during execution %s", execution.id)
@@ -386,9 +543,12 @@ def execute_single_provider_execution(
             provider.model,
             attempt_number=current_attempt,
             lock_token=claim_token,
+            error_category="unexpected_error",
         )
         if not recorded:
             execution.refresh_from_db()
+        else:
+            release_execution_credits(execution, reason="Unexpected execution error")
         return execution
 
     # Persist response, explicit citations, retrieved-only sources, brand mentions, and usage atomically
@@ -462,6 +622,9 @@ def execute_single_provider_execution(
                 "is_mock": result.is_mock,
             },
         )
+        if result.is_mock and not run.is_mock:
+            MonitoringRun.objects.filter(pk=run.id).update(is_mock=True)
+            run.is_mock = True
 
         # Clear prior analysis on retry (never touches other executions)
         ai_response.citations.all().delete()
@@ -563,26 +726,57 @@ def execute_single_provider_execution(
             ]
         )
 
-        # 3. Exact-once API Usage Log per (execution, attempt_number)
-        APIUsageLog.objects.update_or_create(
+        # 3. Exact-once API Usage & Cost Ledger per (execution, attempt_number)
+        budget_cfg = get_budget_config()
+        req_date = result.execution_timestamp.date() if result.execution_timestamp else timezone.localdate()
+        pricing_rule = resolve_pricing(locked_exec.platform, result.model, as_of_date=req_date)
+        cost = calculate_usage_cost(
+            result.usage,
+            pricing_rule,
+            status=ExecutionStatus.SUCCESS.value,
+            provider=locked_exec.platform,
+            inr_rate=budget_cfg.usd_to_inr_rate,
+        )
+        usage_log, _ = APIUsageLog.objects.update_or_create(
             execution=locked_exec,
             attempt_number=current_attempt or locked_exec.attempt_count or 1,
             defaults={
+                "customer": business.owner,
                 "business": business,
                 "monitoring_run": run,
                 "platform": locked_exec.platform,
                 "model_identifier": result.model,
                 "status": ExecutionStatus.SUCCESS.value,
+                "http_status": result.usage.http_status or 200,
+                "error_category": "",
                 "input_tokens": result.usage.input_tokens,
                 "output_tokens": result.usage.output_tokens,
+                "cached_input_tokens": result.usage.cached_input_tokens,
+                "reasoning_tokens": result.usage.reasoning_tokens,
                 "total_tokens": result.usage.total_tokens,
                 "search_calls": result.usage.search_calls,
+                "search_queries_count": result.usage.search_queries_count,
+                "billable_search_actions": result.usage.billable_search_actions,
                 "latency_ms": result.latency_ms,
                 "is_mock": result.is_mock,
+                "pricing_rule": cost.pricing_rule,
+                "pricing_version": cost.pricing_version,
+                "token_cost_usd": cost.token_cost_usd,
+                "search_cost_usd": cost.search_cost_usd,
+                "other_cost_usd": cost.other_cost_usd,
+                "total_cost_usd": cost.total_cost_usd,
+                "currency": cost.currency,
+                "cost_basis": cost.cost_basis,
+                "inr_conversion_rate_snapshot": cost.inr_rate,
+                "is_finalized": True,
+                "raw_usage_metadata": result.usage.raw_usage if isinstance(result.usage.raw_usage, dict) else {},
                 "error_summary": "",
                 "logged_at": result.execution_timestamp,
             },
         )
+        recalculate_run_cost_summary(run)
+        evaluate_post_execution_alerts(usage_log)
+        commit_execution_credits(locked_exec)
 
         return locked_exec
 
@@ -594,6 +788,10 @@ def _record_execution_failure(
     model_id: str,
     attempt_number: Optional[int] = None,
     lock_token=None,
+    http_status: Optional[int] = None,
+    error_category: str = "",
+    latency_ms: int = 0,
+    usage=None,
 ) -> bool:
     now = timezone.now()
     with transaction.atomic():
@@ -625,6 +823,7 @@ def _record_execution_failure(
         ).update(
             status=status,
             model_identifier=model_id,
+            latency_ms=int(latency_ms or 0),
             error_message=(error_message or "")[:2000],
             executed_at=now,
             locked_at=None,
@@ -642,21 +841,56 @@ def _record_execution_failure(
             )
             return False
 
-        APIUsageLog.objects.update_or_create(
+        budget_cfg = get_budget_config()
+        pricing_rule = resolve_pricing(locked_exec.platform, model_id, as_of_date=now.date())
+        cost = calculate_usage_cost(
+            usage,
+            pricing_rule,
+            status=status,
+            provider=locked_exec.platform,
+            inr_rate=budget_cfg.usd_to_inr_rate,
+        )
+        usage_log, _ = APIUsageLog.objects.update_or_create(
             execution=locked_exec,
             attempt_number=attempt_number,
             defaults={
+                "customer": locked_exec.monitoring_run.business.owner,
                 "business": locked_exec.monitoring_run.business,
                 "monitoring_run": locked_exec.monitoring_run,
                 "platform": locked_exec.platform,
                 "model_identifier": model_id,
                 "status": status,
+                "http_status": http_status,
+                "error_category": error_category or status,
+                "input_tokens": usage.input_tokens if usage else None,
+                "output_tokens": usage.output_tokens if usage else None,
+                "cached_input_tokens": usage.cached_input_tokens if usage else None,
+                "reasoning_tokens": usage.reasoning_tokens if usage else None,
+                "total_tokens": usage.total_tokens if usage else None,
+                "search_calls": usage.search_calls if usage else 0,
+                "search_queries_count": usage.search_queries_count if usage else None,
+                "billable_search_actions": usage.billable_search_actions if usage else None,
+                "latency_ms": int(latency_ms or 0),
+                "pricing_rule": cost.pricing_rule,
+                "pricing_version": cost.pricing_version,
+                "token_cost_usd": cost.token_cost_usd,
+                "search_cost_usd": cost.search_cost_usd,
+                "other_cost_usd": cost.other_cost_usd,
+                "total_cost_usd": cost.total_cost_usd,
+                "currency": cost.currency,
+                "cost_basis": cost.cost_basis,
+                "inr_conversion_rate_snapshot": cost.inr_rate,
+                "is_finalized": True,
+                "raw_usage_metadata": (usage.raw_usage if usage and isinstance(usage.raw_usage, dict) else {}),
                 "error_summary": (error_message or "")[:500],
                 "logged_at": now,
             },
         )
+        recalculate_run_cost_summary(locked_exec.monitoring_run)
+        evaluate_post_execution_alerts(usage_log)
     execution.status = status
     execution.model_identifier = model_id
+    execution.latency_ms = int(latency_ms or 0)
     execution.error_message = (error_message or "")[:2000]
     execution.executed_at = now
     execution.locked_at = None
@@ -901,6 +1135,8 @@ def finalize_monitoring_run(
         locked_run.save(
             update_fields=["completed_executions", "failed_executions", "status", "completed_at"]
         )
+        recalculate_run_cost_summary(locked_run)
+        recover_abandoned_credit_reservations(locked_run)
 
         # Update schedule timestamps safely inside the same transaction
         schedule = MonitoringSchedule.objects.filter(business=locked_run.business).first()
@@ -1178,7 +1414,8 @@ def run_monitoring_synchronously(
             logger.info("Synchronous runner encountered locked execution %s; leaving run non-terminal.", execution.id)
             continue
         except (ProviderRateLimitError, ProviderTimeoutError):
-            # Already recorded as failed/rate_limited/timeout; continue remaining executions so other provider completes!
+            # Already recorded as failed/rate_limited/timeout; release reserved credits and continue other provider!
+            release_execution_credits(execution, reason=f"Execution ended with {execution.status}")
             continue
 
     finalized = finalize_monitoring_run(run)
@@ -1187,6 +1424,64 @@ def run_monitoring_synchronously(
     run.failed_executions = finalized.failed_executions
     run.completed_at = finalized.completed_at
     return finalized
+
+
+def abort_unqueued_monitoring_run(run: MonitoringRun, *, reason: str) -> tuple[MonitoringRun, bool]:
+    """Safely fail a newly created MonitoringRun ONLY if no worker has claimed it yet.
+
+    Protects against ambiguous broker timeouts where Redis accepted the task and a worker
+    may already be executing a paid AI API call. Never releases credits for RUNNING/SUCCESS
+    executions or runs already claimed by a worker.
+
+    Returns `(run, was_aborted)`.
+    """
+    now = timezone.now()
+    clean_reason = (reason or "Background monitoring queue unavailable.")[:500]
+    transitioned_ids: list[int] = []
+    with transaction.atomic():
+        locked_run = MonitoringRun.objects.select_for_update().get(pk=run.id)
+        if (
+            locked_run.status != MonitoringRun.STATUS_PENDING
+            or locked_run.executions.exclude(status=ProviderExecution.STATUS_PENDING).exists()
+            or locked_run.executions.filter(attempt_count__gt=0).exists()
+            or locked_run.executions.filter(locked_at__isnull=False).exists()
+        ):
+            return locked_run, False
+
+        transitioned_ids = list(
+            locked_run.executions.filter(
+                status=ProviderExecution.STATUS_PENDING,
+                attempt_count=0,
+                locked_at__isnull=True,
+            ).values_list("id", flat=True)
+        )
+        updated_notes = f"{locked_run.notes}\n{clean_reason}".strip() if locked_run.notes else clean_reason
+        locked_run.status = MonitoringRun.STATUS_FAILED
+        locked_run.failed_executions = max(locked_run.failed_executions, len(transitioned_ids) or locked_run.planned_executions)
+        locked_run.completed_at = now
+        locked_run.notes = updated_notes
+        locked_run.save(update_fields=["status", "failed_executions", "completed_at", "notes"])
+
+        if transitioned_ids:
+            ProviderExecution.objects.filter(
+                pk__in=transitioned_ids,
+                status=ProviderExecution.STATUS_PENDING,
+                attempt_count=0,
+                locked_at__isnull=True,
+            ).update(
+                status=ProviderExecution.STATUS_FAILED,
+                locked_at=None,
+                lock_token=None,
+                executed_at=now,
+                updated_at=now,
+                error_message=clean_reason[:2000],
+            )
+
+    for ex in ProviderExecution.objects.filter(pk__in=transitioned_ids):
+        release_execution_credits(ex, reason=clean_reason[:180])
+
+    locked_run.refresh_from_db()
+    return locked_run, True
 
 
 def compute_historical_deltas(

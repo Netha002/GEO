@@ -2,6 +2,7 @@
 {% block title %}Monitoring Oversight | Admin Portal{% endblock %}
 {% block page_title %}Monitoring Oversight (Read-Only){% endblock %}
 {% block content %}
+{% include "admin_portal/_subtabs_integrations.html" %}
 <div class="row g-3 mb-4">
   <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">OpenAI Succeeded / Failed</div><div class="kpi-value mt-1"><span class="text-success">{{ exec_summary.openai_success }}</span> / <span class="text-danger">{{ exec_summary.openai_failed }}</span></div><div class="small text-muted">{{ exec_summary.openai_tokens }} tokens</div></div></div>
   <div class="col-sm-6 col-xl-3"><div class="kpi-card"><div class="small text-secondary">Gemini Succeeded / Failed</div><div class="kpi-value mt-1"><span class="text-success">{{ exec_summary.gemini_success }}</span> / <span class="text-danger">{{ exec_summary.gemini_failed }}</span></div><div class="small text-muted">{{ exec_summary.gemini_tokens }} tokens</div></div></div>

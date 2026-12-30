@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}AI Growth Assistant | {{ business.name }}{% endblock %}
+{% block page_title %}AI Growth Assistant &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+{% include "growth/_growth_nav.html" %}
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center small">
+        <span class="fw-semibold"><i class="bi bi-stars text-primary me-1"></i>Conversation for {{ business.name }}</span>
+        <span class="text-secondary">Uses stored data first &middot; Sources: {{ sources_available|join:", " }}</span>
+      </div>
+      <div class="card-body" style="max-height: 460px; overflow-y: auto;">
+        {% for m in chat_messages %}
+        <div class="mb-3 {% if m.role == 'user' %}text-end{% endif %}">
+          <div class="d-inline-block text-start p-3 rounded small {% if m.role == 'user' %}bg-primary text-white{% else %}bg-light border{% endif %}" style="max-width: 90%; white-space: pre-wrap;">{{ m.content }}</div>
+          <div class="small text-secondary mt-1" style="font-size: 0.72rem;">
+            {% if m.role == 'assistant' %}
+              {{ m.get_ai_provider_display }}
+              {% if m.context_sources_used %} &middot; Sources: {{ m.context_sources_used|join:", " }}{% endif %}
+            {% else %}
+              You
+            {% endif %}
+            &middot; {{ m.created_at|date:"d M H:i" }}
+          </div>
+        </div>
+        {% empty %}
+        <div class="text-center text-secondary py-5 small">
+          Ask a question below or pick a quick prompt on the right. The assistant reads your stored Gemini monitoring, Search Console, and Business Profile data.
+        </div>
+        {% endfor %}
+      </div>
+      <div class="card-footer bg-white">
+        <form method="post" class="d-flex gap-2">
+          {% csrf_token %}
+          <input type="hidden" name="business_id" value="{{ business.id }}">
+          <input type="text" name="question" class="form-control form-control-sm" placeholder="Ask about your Gemini visibility, Search Console clicks, AI Overviews, or Business Profile..." required>
+          <button type="submit" class="btn btn-primary btn-sm text-nowrap"><i class="bi bi-send me-1"></i>Ask</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header bg-white fw-semibold small">Suggested Questions</div>
+      <div class="list-group list-group-flush">
+        {% for sp in suggested_prompts %}
+        <form method="post" class="list-group-item list-group-item-action p-0">
+          {% csrf_token %}
+          <input type="hidden" name="business_id" value="{{ business.id }}">
+          <input type="hidden" name="question" value="{{ sp }}">
+          <button type="submit" class="btn btn-link text-decoration-none text-start small w-100 px-3 py-2 text-dark">{{ sp }}</button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+    {% if threads %}
+    <div class="card">
+      <div class="card-header bg-white fw-semibold small">Recent Threads</div>
+      <div class="list-group list-group-flush small">
+        {% for t in threads %}
+        <a href="?thread={{ t.id }}" class="list-group-item list-group-item-action {% if thread and t.id == thread.id %}active{% endif %}">{{ t.title|truncatechars:60 }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,437 @@
+{% extends "base.html" %}
+{% load geo_extras %}
+{% block title %}AI Visibility | {{ business.name }}{% endblock %}
+{% block page_title %}AI Visibility &mdash; {{ business.name }}{% endblock %}
+{% block content %}
+
+<!-- Persistent Header -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h5 class="fw-bold mb-0">{{ business.name }}</h5>
+    <div class="small text-secondary">
+      {% if latest_run %}
+        Latest check: Run #{{ latest_run.id }} ({{ latest_run.started_at|date:"d M Y" }}) &middot; {{ latest_run.get_status_display }}
+        {% if latest_run.is_mock %}<span class="badge text-bg-warning text-dark ms-1">Simulated / Mock</span>{% endif %}
+      {% else %}
+        No visibility checks recorded yet
+      {% endif %}
+      &middot; {{ active_count }} active question(s)
+    </div>
+  </div>
+  <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#runVisibilityModal">
+    <i class="bi bi-play-fill me-1"></i>Run Visibility Check
+  </button>
+</div>
+
+<!-- 4 Clean Tabs -->
+<ul class="nav nav-tabs mb-4 small">
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'questions' %}active fw-semibold{% endif %}" href="{% url 'dashboard:visibility' business.id %}?tab=questions">
+      <i class="bi bi-chat-square-text me-1"></i>Questions &amp; Answers
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'competitors' %}active fw-semibold{% endif %}" href="{% url 'dashboard:visibility' business.id %}?tab=competitors">
+      <i class="bi bi-people me-1"></i>Competitors
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'sources' %}active fw-semibold{% endif %}" href="{% url 'dashboard:visibility' business.id %}?tab=sources">
+      <i class="bi bi-link-45deg me-1"></i>Cited Sources
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == 'schedule' %}active fw-semibold{% endif %}" href="{% url 'dashboard:visibility' business.id %}?tab=schedule">
+      <i class="bi bi-calendar-check me-1"></i>Schedule &amp; History
+    </a>
+  </li>
+</ul>
+
+{% if active_tab == 'questions' %}
+  <!-- TAB 1: Questions & Answers (no manual Approve Benchmark Version card) -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#addQuestionBox">
+        <i class="bi bi-plus-lg me-1"></i>Add Question
+      </button>
+      <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#generateQuestionsBox">
+        <i class="bi bi-magic me-1"></i>Generate Questions
+      </button>
+    </div>
+    <form method="get" class="d-flex flex-wrap gap-2">
+      <input type="hidden" name="tab" value="questions">
+      <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" style="width: 190px;" placeholder="Search questions...">
+      <select name="category" class="form-select form-select-sm" style="width: 145px;">
+        <option value="">All Categories</option>
+        {% for val, lbl in categories %}<option value="{{ val }}" {% if selected_category == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+      </select>
+      <select name="status" class="form-select form-select-sm" style="width: 115px;">
+        <option value="">All Status</option>
+        <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if selected_status == 'inactive' %}selected{% endif %}>Paused</option>
+      </select>
+      <button class="btn btn-outline-secondary btn-sm" type="submit">Filter</button>
+    </form>
+  </div>
+
+  <div class="collapse mb-3" id="addQuestionBox">
+    <div class="card card-body">
+      <form method="post" action="{% url 'prompts:create' business.id %}" class="row g-2 align-items-end">
+        {% csrf_token %}
+        <input type="hidden" name="business_id" value="{{ business.id }}">
+        <input type="hidden" name="is_active" value="on">
+        <div class="col-md-7">
+          <label class="form-label small fw-semibold mb-1">Question</label>
+          {{ create_form.question_text }}
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold mb-1">Category</label>
+          {{ create_form.category }}
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-primary btn-sm w-100">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="collapse mb-3" id="generateQuestionsBox">
+    <div class="card card-body">
+      <form method="post" action="{% url 'prompts:generate' business.id %}" class="row g-2 align-items-end">
+        {% csrf_token %}
+        <input type="hidden" name="business_id" value="{{ business.id }}">
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold mb-1">Generation Mode</label>
+          {{ generate_form.mode }}
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">Number of Questions</label>
+          {{ generate_form.count }}
+        </div>
+        <div class="col-md-3">
+          <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-magic me-1"></i>Generate</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead class="table-light">
+          <tr>
+            <th>Question</th>
+            <th>Category</th>
+            <th>Latest AI Result</th>
+            <th>Status</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for prompt in page_obj %}
+          {% with res=prompt.latest_result %}
+          <tr>
+            <td style="max-width: 380px;">
+              <div class="fw-medium">{{ prompt.question_text }}</div>
+              {% if prompt.source != 'manual' %}<span class="text-muted" style="font-size:0.72rem;">{{ prompt.get_source_display }}</span>{% endif %}
+            </td>
+            <td><span class="badge text-bg-light border">{{ prompt.get_category_display }}</span></td>
+            <td>
+              {% if res and latest_run %}
+                {% if res.mentioned %}
+                  <span class="badge text-bg-success-subtle text-success border">Mentioned</span>
+                {% else %}
+                  <span class="badge text-bg-secondary-subtle text-secondary border">Not mentioned</span>
+                {% endif %}
+                {% if res.recommended %}<span class="badge text-bg-success ms-1">Recommended</span>{% endif %}
+                {% if res.cited %}<span class="badge text-bg-primary-subtle text-primary border ms-1">Cited</span>{% endif %}
+                <a href="{% url 'dashboard:question_detail' business.id latest_run.id prompt.id %}" class="ms-2 text-decoration-none">View Answer</a>
+              {% else %}
+                <span class="text-muted">Not checked yet</span>
+              {% endif %}
+            </td>
+            <td>
+              <form method="post" action="{% url 'prompts:toggle' business.id prompt.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ business.id }}">
+                <button type="submit" class="btn btn-sm {% if prompt.is_active %}btn-outline-success{% else %}btn-outline-secondary{% endif %} py-0 px-2" style="font-size:0.74rem;">
+                  {% if prompt.is_active %}Active{% else %}Paused{% endif %}
+                </button>
+              </form>
+            </td>
+            <td class="text-end text-nowrap">
+              <a href="{% url 'prompts:edit' business.id prompt.id %}" class="btn btn-outline-secondary btn-sm py-0 px-2">Edit</a>
+              <form method="post" action="{% url 'prompts:delete' business.id prompt.id %}" class="d-inline" data-confirm="Delete this benchmark question?">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ business.id }}">
+                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% endwith %}
+          {% empty %}
+          <tr><td colspan="5" class="text-center text-secondary py-4">No benchmark questions yet. Add a question or click <strong>Generate Questions</strong>.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% include "components/pagination.html" %}
+  <div class="text-muted small mt-2" style="font-size:0.75rem;">
+    Your active questions are automatically saved as a snapshot whenever you run a visibility check.
+  </div>
+
+{% elif active_tab == 'competitors' %}
+  <!-- TAB 2: Merged Competitors Setup + Analytics -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-semibold mb-0">Competitor Comparison &amp; Tracking</h6>
+    <a href="{% url 'businesses:competitor_create' business.id %}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Add Competitor
+    </a>
+  </div>
+
+  {% if not competitor_analytics_enabled %}
+    <div class="alert alert-info small mb-3">
+      Competitor analytics comparisons are not included in your current plan. You can still manage tracked competitors below.
+    </div>
+  {% elif competitor_rows %}
+    <div class="card mb-4">
+      <div class="card-header bg-white fw-semibold small">Tracked Brands Comparison{% if active_run %} (Run #{{ active_run.id }} &middot; {{ active_run.started_at|date:"d M Y" }}){% endif %}</div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead class="table-light">
+            <tr>
+              <th>Brand</th>
+              <th class="text-end">Mention Rate</th>
+              <th class="text-end">Recommendation Rate</th>
+              <th class="text-end">Share of Voice</th>
+              {% if show_openai %}<th class="text-end">OpenAI</th>{% endif %}
+              {% if show_gemini %}<th class="text-end">Gemini</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in competitor_rows %}
+            <tr {% if row.is_customer %}class="table-primary fw-semibold"{% endif %}>
+              <td>{{ row.name }} {% if row.is_customer %}<span class="badge text-bg-primary ms-1">Your Business</span>{% endif %}</td>
+              <td class="text-end">{{ row.mention_rate|fmt_pct }} <span class="text-muted">({{ row.mention_num }}/{{ row.mention_den }})</span></td>
+              <td class="text-end">{{ row.recommendation_rate|fmt_pct }}</td>
+              <td class="text-end">{{ row.share_of_voice|fmt_pct }}</td>
+              {% if show_openai %}<td class="text-end">{{ row.openai_mention|fmt_pct }}</td>{% endif %}
+              {% if show_gemini %}<td class="text-end">{{ row.gemini_mention|fmt_pct }}</td>{% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if gap_questions %}
+    <div class="card mb-4">
+      <div class="card-header bg-white fw-semibold small">Questions Where Competitors Appear But You Don't ({{ gap_questions|length }})</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+          <thead class="table-light"><tr><th>Question</th><th>Competitors Mentioned</th></tr></thead>
+          <tbody>
+            {% for g in gap_questions %}
+            <tr>
+              <td class="fw-medium">{{ g.prompt_text }}</td>
+              <td>{{ g.competitors|join:", " }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  {% else %}
+    <div class="alert alert-light border small mb-4">Run a visibility check to compare your business against tracked competitors.</div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-header bg-white fw-semibold small">Tracked Competitors List ({{ competitors_list|length }})</div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0 small">
+        <thead class="table-light"><tr><th>Name</th><th>Website</th><th>Location</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+        <tbody>
+          {% for comp in competitors_list %}
+          <tr>
+            <td class="fw-semibold">{{ comp.name }}</td>
+            <td class="text-truncate" style="max-width:220px;">{{ comp.website_url|default:"—" }}</td>
+            <td>{{ comp.location|default:"—" }}</td>
+            <td><span class="badge {% if comp.is_active %}text-bg-success{% else %}text-bg-secondary{% endif %}">{% if comp.is_active %}Active{% else %}Paused{% endif %}</span></td>
+            <td class="text-end text-nowrap">
+              <a href="{% url 'businesses:competitor_edit' business.id comp.id %}" class="btn btn-outline-secondary btn-sm py-0 px-2">Edit</a>
+              <form method="post" action="{% url 'businesses:competitor_delete' business.id comp.id %}" class="d-inline" data-confirm="Remove competitor {{ comp.name }}?">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ business.id }}">
+                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="text-center text-secondary py-4">No competitors added yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+{% elif active_tab == 'sources' %}
+  <!-- TAB 3: Cited Sources -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3"><div class="kpi-card"><div class="small text-secondary">Your Website Cited</div><div class="kpi-value text-success mt-1">{{ totals.customer }}</div><div class="text-muted small">{{ business.normalized_domain }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="kpi-card"><div class="small text-secondary">Competitor Citations</div><div class="kpi-value text-warning mt-1">{{ totals.competitor }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="kpi-card"><div class="small text-secondary">External Citations</div><div class="kpi-value text-primary mt-1">{{ totals.external }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="kpi-card"><div class="small text-secondary">Searched, Not Cited</div><div class="kpi-value text-secondary mt-1">{{ totals.retrieved_only }}</div></div></div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-header bg-white fw-semibold small">Most Cited Websites &amp; Pages</div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0 small">
+        <thead class="table-light">
+          <tr>
+            <th>Page / Domain</th>
+            <th>Type</th>
+            {% if show_openai %}<th class="text-end">OpenAI</th>{% endif %}
+            {% if show_gemini %}<th class="text-end">Gemini</th>{% endif %}
+            <th class="text-end">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in top_urls %}
+          <tr>
+            <td class="text-truncate" style="max-width:340px;">{% if u.original_url|safe_http_url %}<a href="{{ u.original_url|safe_http_url }}" target="_blank" rel="noopener noreferrer">{{ u.page_title|default:u.normalized_domain }}</a>{% else %}{{ u.page_title|default:u.normalized_domain }}{% endif %}</td>
+            <td><span class="badge {% if u.classification == 'customer' %}text-bg-success{% elif u.classification == 'competitor' %}text-bg-warning{% else %}text-bg-light text-dark border{% endif %}">{{ u.classification }}</span></td>
+            {% if show_openai %}<td class="text-end">{{ u.openai_count }}</td>{% endif %}
+            {% if show_gemini %}<td class="text-end">{{ u.gemini_count }}</td>{% endif %}
+            <td class="text-end fw-semibold">{{ u.total_citations }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="text-center text-secondary py-3">No citations recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span class="fw-semibold small">Source Log</span>
+      <form method="get" class="d-flex flex-wrap gap-2">
+        <input type="hidden" name="tab" value="sources">
+        <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" style="width: 180px;" placeholder="Domain or URL...">
+        <select name="tier" class="form-select form-select-sm" style="width: 170px;">
+          <option value="explicit" {% if tier_filter == 'explicit' %}selected{% endif %}>Cited in AI Answer</option>
+          <option value="retrieved" {% if tier_filter == 'retrieved' %}selected{% endif %}>Searched, Not Cited</option>
+          <option value="all" {% if tier_filter == 'all' %}selected{% endif %}>All Sources</option>
+        </select>
+        <select name="classification" class="form-select form-select-sm" style="width: 140px;">
+          <option value="">All Types</option>
+          <option value="customer" {% if class_filter == 'customer' %}selected{% endif %}>Your Site</option>
+          <option value="competitor" {% if class_filter == 'competitor' %}selected{% endif %}>Competitor</option>
+          <option value="external" {% if class_filter == 'external' %}selected{% endif %}>External</option>
+        </select>
+        <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+      </form>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 small">
+        <thead class="table-light"><tr><th>Page</th><th>Domain</th><th>Type</th><th>Date</th></tr></thead>
+        <tbody>
+          {% for c in page_obj %}
+          <tr>
+            <td class="text-truncate" style="max-width:300px;">{% if c.original_url|safe_http_url %}<a href="{{ c.original_url|safe_http_url }}" target="_blank" rel="noopener noreferrer">{{ c.page_title|default:c.original_url }}</a>{% else %}{{ c.page_title|default:c.original_url }}{% endif %}</td>
+            <td><code>{{ c.normalized_domain }}</code></td>
+            <td><span class="badge {% if c.classification == 'customer' %}text-bg-success{% elif c.classification == 'competitor' %}text-bg-warning{% else %}text-bg-light text-dark border{% endif %}">{{ c.get_classification_display }}</span></td>
+            <td>{{ c.cited_at|date:"d M Y" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="text-center text-secondary py-4">No sources match your filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% include "components/pagination.html" %}
+
+{% elif active_tab == 'schedule' %}
+  <!-- TAB 4: Automated Schedule (Customer Timezone) & Run History -->
+  <div class="row g-4">
+    <div class="col-lg-5">
+      <div class="card">
+        <div class="card-header bg-white fw-semibold small">Automated Monitoring Schedule</div>
+        <div class="card-body small">
+          <form method="post" action="{% url 'monitoring:schedule' business.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="business_id" value="{{ business.id }}">
+            <div class="form-check form-switch mb-3">
+              {{ schedule_form.is_enabled }}
+              <label class="form-check-label fw-semibold">Enable automatic checks</label>
+            </div>
+            <div class="mb-2">
+              <label class="form-label fw-semibold mb-1">Frequency</label>
+              {{ schedule_form.frequency_days }}
+            </div>
+            <div class="mb-2">
+              <label class="form-label fw-semibold mb-1">Preferred Day (for Weekly checks)</label>
+              {{ schedule_form.preferred_weekday }}
+            </div>
+            <div class="mb-2">
+              <label class="form-label fw-semibold mb-1">Time of Day ({{ schedule_tz_label }})</label>
+              {{ schedule_form.preferred_local_hour }}
+              <div class="form-text">Change your timezone anytime in <a href="{% url 'accounts:settings' %}">Account Settings</a>.</div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-semibold mb-1">AI Providers</label>
+              <div class="d-flex flex-wrap gap-3">
+                {% for cb in schedule_form.enabled_platforms %}
+                  <div class="form-check">{{ cb.tag }} <label class="form-check-label" for="{{ cb.id_for_label }}">{{ cb.choice_label }}</label></div>
+                {% endfor %}
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm w-100">Save Schedule</button>
+          </form>
+          {% if schedule and schedule.next_run_at and schedule.is_enabled %}
+          <div class="text-muted mt-3 pt-2 border-top" style="font-size:0.78rem;">
+            Next scheduled check: <strong>{{ schedule.next_run_at|date:"d M Y H:i" }}</strong>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div class="card">
+        <div class="card-header bg-white fw-semibold small">Monitoring Run History</div>
+        {% if not historical_access_enabled %}
+          <div class="card-body small text-secondary">
+            Historical run archives are not enabled on your current plan. You can still inspect your latest run below.
+          </div>
+        {% endif %}
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Run</th><th>Date</th><th>Trigger</th><th>Status</th><th class="text-end">Mention</th><th class="text-end">Details</th></tr></thead>
+            <tbody>
+              {% for r in history_runs %}
+              <tr>
+                <td class="fw-semibold">#{{ r.id }}</td>
+                <td>{{ r.started_at|date:"d M Y H:i" }}</td>
+                <td>{{ r.get_trigger_type_display }}</td>
+                <td><span class="badge {% if r.status == 'completed' %}text-bg-success{% elif r.status == 'failed' %}text-bg-danger{% elif r.status == 'partial' %}text-bg-warning{% else %}text-bg-info{% endif %}">{{ r.get_status_display }}</span>{% if r.is_mock %} <span class="badge text-bg-warning text-dark">Simulated</span>{% endif %}</td>
+                <td class="text-end">{% if r.overall_metric %}{{ r.overall_metric.brand_mention_rate|fmt_pct }}{% else %}&mdash;{% endif %}</td>
+                <td class="text-end"><a href="{% url 'monitoring:run_detail' business.id r.id %}" class="btn btn-outline-secondary btn-sm py-0 px-2">Open</a></td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="text-center text-secondary py-4">No monitoring runs yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+{% include "components/run_visibility_modal.html" %}
+{% endblock %}

@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from config.logging_utils import redact_secrets
 from integrations.base_provider import (
     BaseAIProvider,
     CitationItem,
@@ -22,6 +23,14 @@ from integrations.base_provider import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _first_not_none(mapping: dict[str, Any], *keys: str) -> Any:
+    """Return the first present non-None value (preserving valid 0 integers)."""
+    for key in keys:
+        if key in mapping and mapping[key] is not None:
+            return mapping[key]
+    return None
 
 
 def _to_plain_dict(obj: Any) -> Any:
@@ -51,11 +60,13 @@ class GeminiProvider(BaseAIProvider):
         model: str = "gemini-2.5-flash",
         timeout_seconds: int = 60,
         max_retries: int = 0,
+        base_url: str = "",
     ) -> None:
         """Initialize Gemini provider.
 
         `max_retries` defaults to 0 so retry orchestration stays strictly in a single
         layer (Celery task / monitoring orchestrator) without nested retry multiplication.
+        `base_url` is optional and only overrides the SDK endpoint when explicitly set.
         """
         super().__init__(
             api_key=api_key,
@@ -63,6 +74,7 @@ class GeminiProvider(BaseAIProvider):
             timeout_seconds=timeout_seconds,
             max_retries=max_retries,
         )
+        self.base_url = (base_url or "").strip()
 
     @classmethod
     def parse_response(
@@ -81,15 +93,32 @@ class GeminiProvider(BaseAIProvider):
         Missing or empty grounding metadata is preserved as an explicit `grounding_status`.
         """
         raw_dict = _to_plain_dict(raw_payload) if not isinstance(raw_payload, dict) else raw_payload
+        if not isinstance(raw_dict, dict):
+            raise ProviderError("Malformed Gemini response: expected a JSON object.")
         model_id = raw_dict.get("model_version") or raw_dict.get("model") or fallback_model
 
-        candidates = raw_dict.get("candidates") or []
+        candidates_raw = raw_dict.get("candidates")
+        if candidates_raw is None:
+            candidates: list[Any] = []
+        elif isinstance(candidates_raw, list):
+            candidates = candidates_raw
+        else:
+            raise ProviderError("Malformed Gemini response: 'candidates' must be a list.")
+
+        if candidates and not isinstance(candidates[0], dict):
+            raise ProviderError("Malformed Gemini response: candidate entry must be an object.")
         first_candidate = candidates[0] if candidates else {}
 
         # Extract text answer
         text_parts: list[str] = []
-        content = first_candidate.get("content") or {}
-        for part in content.get("parts") or []:
+        content_raw = first_candidate.get("content")
+        if content_raw is not None and not isinstance(content_raw, dict):
+            raise ProviderError("Malformed Gemini response: candidate 'content' must be an object.")
+        content = content_raw or {}
+        parts_raw = content.get("parts")
+        if parts_raw is not None and not isinstance(parts_raw, list):
+            raise ProviderError("Malformed Gemini response: content 'parts' must be a list.")
+        for part in parts_raw or []:
             if isinstance(part, dict) and part.get("text"):
                 text_parts.append(part["text"])
         if not text_parts and raw_dict.get("text"):
@@ -222,16 +251,24 @@ class GeminiProvider(BaseAIProvider):
         else:
             grounding_status = "grounding_empty"
 
-        usage_raw = (
-            raw_dict.get("usage_metadata")
-            or raw_dict.get("usageMetadata")
-            or {}
+        has_queries_key = (
+            "web_search_queries" in grounding
+            or "webSearchQueries" in grounding
         )
+        # Never invent a Gemini grounding query count when provider metadata omits web_search_queries.
+        queries_count: Optional[int] = len(web_search_queries) if has_queries_key and isinstance(web_search_queries, list) else None
+        usage_raw_val = _first_not_none(raw_dict, "usage_metadata", "usageMetadata")
+        usage_raw = usage_raw_val if isinstance(usage_raw_val, dict) else {}
         usage = UsageInfo(
-            input_tokens=usage_raw.get("prompt_token_count") or usage_raw.get("promptTokenCount"),
-            output_tokens=usage_raw.get("candidates_token_count") or usage_raw.get("candidatesTokenCount"),
-            total_tokens=usage_raw.get("total_token_count") or usage_raw.get("totalTokenCount"),
+            input_tokens=_first_not_none(usage_raw, "prompt_token_count", "promptTokenCount"),
+            output_tokens=_first_not_none(usage_raw, "candidates_token_count", "candidatesTokenCount"),
+            total_tokens=_first_not_none(usage_raw, "total_token_count", "totalTokenCount"),
+            cached_input_tokens=_first_not_none(usage_raw, "cached_content_token_count", "cachedContentTokenCount"),
+            reasoning_tokens=_first_not_none(usage_raw, "thoughts_token_count", "thoughtsTokenCount"),
             search_calls=len(web_search_queries) if web_search_queries else (1 if search_executed else 0),
+            search_queries_count=queries_count,
+            billable_search_actions=queries_count,
+            http_status=200,
             raw_usage=usage_raw,
         )
 
@@ -286,8 +323,13 @@ class GeminiProvider(BaseAIProvider):
 
         # Enforce configured request timeout (google-genai HttpOptions.timeout expects milliseconds).
         http_options = None
-        if hasattr(types, "HttpOptions") and self.timeout_seconds:
-            http_options = types.HttpOptions(timeout=int(self.timeout_seconds * 1000))
+        if hasattr(types, "HttpOptions") and (self.timeout_seconds or self.base_url):
+            http_opts_kwargs: dict[str, Any] = {}
+            if self.timeout_seconds:
+                http_opts_kwargs["timeout"] = int(self.timeout_seconds * 1000)
+            if self.base_url:
+                http_opts_kwargs["base_url"] = self.base_url
+            http_options = types.HttpOptions(**http_opts_kwargs)
 
         client_kwargs: dict[str, Any] = {"api_key": self.api_key}
         if http_options is not None:
@@ -316,6 +358,8 @@ class GeminiProvider(BaseAIProvider):
                     fallback_model=self.model,
                     latency_ms=latency_ms,
                 )
+                if not result.answer.strip():
+                    raise ProviderError("Gemini returned an empty answer.")
                 if result.search_metadata.get("grounding_status") != "grounded":
                     logger.warning(
                         "Gemini response returned without active grounding (model=%s, grounding_status=%s).",
@@ -324,27 +368,73 @@ class GeminiProvider(BaseAIProvider):
                     )
                 return result
             except TimeoutError as exc:
+                elapsed_ms = int((time.monotonic() - started) * 1000)
                 last_exc = exc
-                logger.warning("Gemini timeout on attempt %s: %s", attempt + 1, exc)
+                safe_msg = redact_secrets(str(exc))
+                logger.warning("Gemini timeout on attempt %s: %s", attempt + 1, safe_msg)
                 if attempt < self.max_retries:
                     time.sleep(min(2 ** attempt, 8))
                     continue
-                raise ProviderTimeoutError(str(exc)) from exc
+                raise ProviderTimeoutError(
+                    safe_msg,
+                    http_status=504,
+                    error_category="timeout",
+                    latency_ms=elapsed_ms,
+                ) from exc
+            except ProviderError:
+                raise
             except Exception as exc:
+                elapsed_ms = int((time.monotonic() - started) * 1000)
                 last_exc = exc
-                msg = str(exc).lower()
-                if "429" in msg or "resource_exhausted" in msg or "rate limit" in msg:
-                    logger.warning("Gemini rate limit on attempt %s: %s", attempt + 1, exc)
+                safe_msg = redact_secrets(str(exc))
+                msg = safe_msg.lower()
+                exc_name = type(exc).__name__.lower()
+                status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+                code_int = int(status_code) if isinstance(status_code, int) else None
+                if (
+                    code_int in {401, 403}
+                    or "401" in msg
+                    or "403" in msg
+                    or "unauthenticated" in msg
+                    or "permission_denied" in msg
+                    or "api_key_invalid" in msg
+                    or "api key not valid" in msg
+                ):
+                    logger.error("Gemini authentication/permission error: %s", safe_msg)
+                    raise ProviderAuthError(
+                        safe_msg,
+                        http_status=code_int,
+                        error_category="auth_error",
+                        latency_ms=elapsed_ms,
+                    ) from exc
+                if code_int == 429 or "429" in msg or "resource_exhausted" in msg or "rate limit" in msg:
+                    logger.warning("Gemini rate limit on attempt %s: %s", attempt + 1, safe_msg)
                     if attempt < self.max_retries:
                         time.sleep(min(2 ** attempt, 8))
                         continue
-                    raise ProviderRateLimitError(str(exc)) from exc
-                if "timeout" in msg or "deadline" in msg:
+                    raise ProviderRateLimitError(
+                        safe_msg,
+                        http_status=429,
+                        error_category="rate_limit",
+                        latency_ms=elapsed_ms,
+                    ) from exc
+                if "timeout" in msg or "timed out" in msg or "deadline" in msg or "timeout" in exc_name:
+                    logger.warning("Gemini timeout on attempt %s: %s", attempt + 1, safe_msg)
                     if attempt < self.max_retries:
                         time.sleep(min(2 ** attempt, 8))
                         continue
-                    raise ProviderTimeoutError(str(exc)) from exc
-                logger.error("Gemini API error: %s", exc)
-                raise ProviderError(str(exc)) from exc
+                    raise ProviderTimeoutError(
+                        safe_msg,
+                        http_status=504,
+                        error_category="timeout",
+                        latency_ms=elapsed_ms,
+                    ) from exc
+                logger.error("Gemini API error: %s", safe_msg)
+                raise ProviderError(
+                    safe_msg,
+                    http_status=code_int,
+                    error_category=f"http_{code_int}" if code_int else "api_error",
+                    latency_ms=elapsed_ms,
+                ) from exc
 
         raise ProviderError(str(last_exc or "Gemini execution failed"))

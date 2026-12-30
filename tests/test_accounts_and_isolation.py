@@ -4,7 +4,11 @@ from django.urls import reverse
 from apps.businesses.models import Business
 
 
+from django.test import override_settings
+
+
 @pytest.mark.django_db
+@override_settings(PUBLIC_REGISTRATION_ENABLED=True)
 def test_customer_registration_creates_profile(client):
     resp = client.post(
         reverse("accounts:register"),

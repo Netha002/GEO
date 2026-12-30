@@ -1,0 +1,8 @@
+<ul class="nav nav-tabs mb-3 small">
+  <li class="nav-item">
+    <a class="nav-link {% if 'report' in request.resolver_match.url_name %}active fw-semibold{% endif %}" href="{% url 'admin_portal:reports' %}">Admin Reports</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if request.resolver_match.url_name == 'audit_log' %}active fw-semibold{% endif %}" href="{% url 'admin_portal:audit_log' %}">Audit Log</a>
+  </li>
+</ul>

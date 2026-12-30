@@ -17,7 +17,7 @@
 
 <div class="card mb-4">
   <div class="card-body">
-    <h5 class="fw-bold">{{ payload.business.name }} &mdash; {{ payload.reporting_period.label }}</h5>
+    <h5 class="fw-bold">{{ payload.business.name }} &mdash; {{ payload.reporting_period.label }}{% if payload.is_mock_data %} <span class="badge text-bg-warning text-dark ms-1 align-middle" style="font-size:0.7rem;">Simulated / Mock Data</span>{% endif %}</h5>
     <p class="small text-secondary mb-2">{{ payload.disclaimer }}</p>
     <p class="mb-0">{{ payload.executive_summary }}</p>
   </div>
@@ -43,4 +43,36 @@
     </ul>
   </div>
 </div>
+
+{% if payload.search_console_summary %}
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Google Search Console Summary <span class="badge text-bg-light border fw-normal ms-1">Separate Source</span></div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Search Surface</th><th class="text-end">Clicks</th><th class="text-end">Impressions</th><th class="text-end">CTR</th></tr></thead>
+      <tbody>
+        <tr><td>Traditional Google Search</td><td class="text-end">{{ payload.search_console_summary.organic.clicks }}</td><td class="text-end">{{ payload.search_console_summary.organic.impressions }}</td><td class="text-end">{% if payload.search_console_summary.organic.ctr is not None %}{{ payload.search_console_summary.organic.ctr }}%{% else %}N/A{% endif %}</td></tr>
+        <tr><td>Google AI Overviews &amp; AI Mode</td><td class="text-end">{{ payload.search_console_summary.generative_ai.clicks }}</td><td class="text-end">{{ payload.search_console_summary.generative_ai.impressions }}</td><td class="text-end">{% if payload.search_console_summary.generative_ai.ctr is not None %}{{ payload.search_console_summary.generative_ai.ctr }}%{% else %}N/A{% endif %}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if payload.growth_tasks_completed %}
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Completed Growth Tasks</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead class="table-light"><tr><th>Task</th><th>Category</th><th>Completed</th><th>What Changed</th></tr></thead>
+      <tbody>
+        {% for gt in payload.growth_tasks_completed %}
+        <tr><td>{{ gt.title }}</td><td>{{ gt.category }}</td><td>{{ gt.completed_at }}</td><td>{{ gt.change_summary|default:"—" }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if payload.natural_variation_disclaimer %}<div class="card-footer bg-light small text-muted">{{ payload.natural_variation_disclaimer }}</div>{% endif %}
+</div>
+{% endif %}
 {% endblock %}

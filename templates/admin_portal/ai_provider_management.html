@@ -1,0 +1,188 @@
+{% extends "admin_portal/base.html" %}
+{% block title %}AI Provider Management | Admin Portal{% endblock %}
+{% block page_title %}AI Provider Management{% endblock %}
+{% block content %}
+{% include "admin_portal/_subtabs_ai.html" %}
+{% include "admin_portal/ai_usage_nav.html" %}
+
+<div class="alert alert-light border small py-2 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <span>
+    Control which AI providers customers can use immediately without redeployment. API keys stay strictly in server-side environment variables and are <strong>never</strong> stored or displayed here.
+  </span>
+  <span class="badge {% if ai_provider_mode == 'live' %}text-bg-success{% else %}text-bg-secondary{% endif %}">AI_PROVIDER_MODE: {{ ai_provider_mode|upper }}</span>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header bg-white fw-semibold">Provider Availability &amp; Readiness Status</div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Provider</th>
+          <th>Admin Availability</th>
+          <th>API Key</th>
+          <th>Configured Model</th>
+          <th>Credit Rate (Live)</th>
+          <th>Search Capability</th>
+          <th>Monthly Budget</th>
+          <th>Effective Status</th>
+          <th>Last Changed</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for st in provider_statuses %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ st.label }}</div>
+            <div class="text-muted" style="font-size: 0.72rem;">Env: <code>{{ st.env_key_name }}</code></div>
+          </td>
+          <td>
+            {% if st.admin_enabled %}
+              <span class="badge text-bg-success">Enabled</span>
+            {% else %}
+              <span class="badge text-bg-secondary">Disabled</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if st.api_key_configured %}
+              <span class="badge text-bg-success-subtle text-success border">Configured</span>
+            {% else %}
+              <span class="badge text-bg-warning-subtle text-warning-emphasis border">Missing</span>
+            {% endif %}
+          </td>
+          <td>
+            <code>{{ st.live_model|default:"Not set" }}</code>
+            {% if st.ai_provider_mode == 'mock' %}
+              <div class="text-muted" style="font-size: 0.7rem;">Mock: <code>{{ st.active_model }}</code></div>
+            {% endif %}
+          </td>
+          <td>
+            {% if st.live_rate_status == 'commercial' %}
+              <span class="badge text-bg-success-subtle text-success border">Configured</span>
+              <div class="text-muted" style="font-size: 0.7rem;">{{ st.live_rate.credits_per_unit }} cr ({{ st.live_rate.version_label }})</div>
+            {% elif st.live_rate_status == 'placeholder' %}
+              <span class="badge text-bg-warning">Placeholder Only</span>
+              <div class="text-muted" style="font-size: 0.7rem;">Blocks live mode</div>
+            {% else %}
+              <span class="badge text-bg-danger">Missing</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if st.search_available %}
+              <span class="text-success fw-medium">{{ st.search_label }}</span>
+            {% else %}
+              <span class="text-danger fw-medium">Unavailable</span>
+              <div class="text-muted" style="font-size: 0.7rem;">{{ st.search_label }}</div>
+            {% endif %}
+          </td>
+          <td>
+            {% if st.budget_status == 'within_limit' or st.budget_status == 'unlimited' %}
+              <span class="text-success">{{ st.budget_label }}</span>
+            {% else %}
+              <span class="text-danger fw-medium">{{ st.budget_label }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if st.effective_available %}
+              <span class="badge text-bg-success">Available</span>
+            {% elif not st.admin_enabled %}
+              <span class="badge text-bg-secondary">Disabled</span>
+            {% else %}
+              <span class="badge text-bg-danger">Unavailable</span>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if st.updated_at %}
+              <div>{{ st.updated_at|date:"d M Y H:i" }}</div>
+              <div class="text-muted" style="font-size: 0.72rem;">{{ st.updated_by.display_name|default:"System Default" }}</div>
+            {% else %}
+              <span class="text-muted">Initial default</span>
+            {% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            {% if st.admin_enabled %}
+              <form method="post" action="{% url 'admin_portal:ai_provider_toggle' st.provider %}" class="d-inline" data-confirm="Disable {{ st.label }} immediately? Customers will not be able to select {{ st.label }}, queued executions will skip API calls, and unused credits will be released.">
+                {% csrf_token %}
+                <input type="hidden" name="enabled" value="false">
+                <button type="submit" class="btn btn-outline-danger btn-sm">Disable</button>
+              </form>
+            {% else %}
+              <form method="post" action="{% url 'admin_portal:ai_provider_toggle' st.provider %}" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="enabled" value="true">
+                <button type="submit" class="btn btn-success btn-sm">Enable</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% if st.blocking_reasons or st.warnings %}
+        <tr class="table-light">
+          <td colspan="10" class="py-2 px-3">
+            {% for reason in st.blocking_reasons %}
+              <div class="text-danger small"><i class="bi bi-x-circle me-1"></i><strong>Blocked:</strong> {{ reason }}</div>
+            {% endfor %}
+            {% for warn in st.warnings %}
+              <div class="text-warning-emphasis small"><i class="bi bi-exclamation-triangle me-1"></i><strong>Notice:</strong> {{ warn }}</div>
+            {% endfor %}
+          </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold">Future OpenAI Activation Checklist</div>
+      <div class="card-body small">
+        <ol class="mb-2 ps-3">
+          <li>Set <code>OPENAI_API_KEY</code> in server environment variables.</li>
+          <li>Confirm a supported <code>OPENAI_MODEL</code> is configured.</li>
+          <li>Add internal USD pricing under <a href="{% url 'admin_portal:ai_usage_pricing' %}">Pricing Versions</a>.</li>
+          <li>Add a non-placeholder commercial rate under <a href="{% url 'admin_portal:ai_credits_rates' %}">Provider Credit Rates</a>.</li>
+          <li>Verify Web Search capability is enabled.</li>
+          <li>Configure the OpenAI monthly budget under <a href="{% url 'admin_portal:ai_usage_budgets' %}">Budgets &amp; Controls</a>.</li>
+          <li>Click <strong>Enable</strong> next to OpenAI above.</li>
+          <li>Verify eligible customers can select OpenAI on Run Monitoring.</li>
+        </ol>
+        <p class="text-secondary mb-0">No code changes, redeployment, or customer account migration required.</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+        <span>Recent Provider Availability Audit History</span>
+        <a href="{% url 'admin_portal:audit_log' %}?action=ai_provider" class="small">Full Audit Log &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="table-light">
+            <tr><th>Time</th><th>Provider</th><th>Action</th><th>Previous &rarr; New</th><th>Admin</th></tr>
+          </thead>
+          <tbody>
+            {% for ev in audit_events %}
+            <tr>
+              <td class="text-nowrap">{{ ev.created_at|date:"d M Y H:i" }}</td>
+              <td class="fw-medium">{{ ev.target_label }}</td>
+              <td><code>{{ ev.action }}</code></td>
+              <td>
+                {{ ev.previous_values.is_enabled|yesno:"Enabled,Disabled" }} &rarr;
+                <strong>{{ ev.new_values.is_enabled|yesno:"Enabled,Disabled" }}</strong>
+              </td>
+              <td>{{ ev.actor.display_name|default:"System" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No provider availability changes logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
